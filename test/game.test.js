@@ -105,3 +105,9 @@ test('알림은 날짜별로 세 개까지, 지난 것은 지워진다', () => {
   s = run(s, { type: 'deleteNote', id: s.notes[1].id }); assert.deepEqual(s.notes.map((n) => n.text), ['오늘은 4교시', 'c', '내일']);
   assert.deepEqual(add(s, '새 알림', '2026-12-29', day(1)).notes.map((n) => n.text), ['내일', '새 알림']);
 });
+test('동네 위치는 우리나라 안에서 약 1km 단위로만 저장한다', () => {
+  const set = (spot) => run(G.create(), { type: 'settings', value: { depart: '08:20', place: '학교', spot } }).settings.spot;
+  assert.deepEqual(set({ name: '우리 동네', lat: 37.123456, lon: 127.98765 }), { name: '우리 동네', lat: 37.12, lon: 127.99 });
+  assert.equal(set(null), null); assert.equal(set(undefined), null);
+  for (const bad of [{ name: 'a', lat: 51, lon: 0 }, { name: '', lat: 37, lon: 127 }, { name: 'a', lat: '37', lon: 127 }, { name: 'a' }, 'x']) assert.throws(() => set(bad));
+});

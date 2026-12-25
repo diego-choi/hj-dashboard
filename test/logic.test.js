@@ -26,3 +26,13 @@ test('반복 표시', function () {
 test('미세먼지는 더 나쁜 쪽 등급', function () {
   assert.equal(L.dust(20, 10).label, '좋음'); assert.equal(L.dust(20, 40).label, '나쁨'); assert.equal(L.dust(undefined, 1), null);
 });
+test('바깥 시간대 예보로 챙길 것을 정한다', function () {
+  function names(h, dust) { return L.packing([].concat(h), dust || 0).map(function (x) { return x[1]; }); }
+  var mild = { feel: 20, temp: 24, rain: 10, code: 1 };
+  assert.deepEqual(names(mild), []); assert.deepEqual(L.packing([], 3), []);
+  assert.deepEqual(names([mild, { feel: 19, temp: 20, rain: 40, code: 3 }]), ['우산']);
+  assert.deepEqual(names({ feel: 0, temp: 3, rain: 0, code: 0 }), ['핫팩', '장갑', '두꺼운 겉옷']);
+  assert.deepEqual(names({ feel: -5, temp: 0, rain: 20, code: 73 }), ['우산', '미끄럼 조심', '핫팩', '장갑', '두꺼운 겉옷']);
+  assert.deepEqual(names({ feel: 9, temp: 12, rain: 0, code: 0 }, 2), ['따뜻한 겉옷', '마스크']);
+  assert.deepEqual(names({ feel: 30, temp: 29, rain: 0, code: 0 }), ['물통', '모자']);
+});

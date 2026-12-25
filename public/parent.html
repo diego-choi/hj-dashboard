@@ -42,9 +42,13 @@
       <h2>설정</h2>
       <label>출발 시각<input id="sDepart" type="time" required></label>
       <label>가는 곳<select id="sPlace"><option>학교</option><option>학원</option><option>유치원</option><option>어린이집</option></select></label>
-      <label>날씨 지역<select id="sCity"></select></label>
-      <p class="hint">날씨를 켜면 고른 도시의 위치만 Open-Meteo로 보냅니다.</p>
-      <h2>관리</h2>
+      <h2 id="spotTitle" class="gap">우리 동네 날씨</h2>
+      <p id="spotNow" class="spot"></p>
+      <label>시·도<select id="sRegion"></select></label>
+      <label id="districtLabel" hidden>시·군·구<select id="sDistrict"></select></label>
+      <p class="tools"><button id="sHere" type="button">📍 현재 위치로 정하기</button> <button id="sOff" type="button">날씨 끄기</button></p>
+      <p class="hint">동네의 대략적인 위치(약 1km 단위)만 날씨 서비스 Open-Meteo로 보냅니다.</p>
+      <h2 class="gap">관리</h2>
       <p class="tools"><a class="button" href="api/backup" download="pokedex-backup.json">백업 내려받기</a>
       <button id="asKid" type="button">이 기기를 아이용으로 등록</button>
       <button id="logout" type="button">로그아웃</button></p>
@@ -73,7 +77,7 @@
 <script src="art.js"></script>
 <script src="ui.js"></script>
 <script src="net.js"></script>
-<script src="weather.js"></script>
+<script src="places.js"></script>
 <script src="parent.js"></script>
 </body>
 </html>

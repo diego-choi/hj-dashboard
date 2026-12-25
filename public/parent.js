@@ -40,6 +40,7 @@
         return '<div class="row"><span>' + (r.date === s.today ? '오늘' : dayName(r.date)) + '</span><button type="button" data-grant="' + r.date + '">완료로 바꾸고 볼 주기</button></div>';
       }).join('') + '</details>';
     }
+    if (!s.settings.spot) html += '<div class="row wait"><span>아이 화면에 보여 줄 <b>동네 날씨</b>를 정해 주세요</span><button type="button" id="goSpot">정하기</button></div>';
     html += '<p class="hint">도감 ' + Object.keys(s.owned).length + ' / ' + Dex.all.length + ' · 남은 볼 ' + s.balls.length + '개 · 확인한 날 ' + s.confirmed + '일</p>';
     $('today').innerHTML = html;
     $('noteDate').min = s.today;
@@ -47,7 +48,10 @@
     $('noteList').innerHTML = (s.notes || []).slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).map(function (n) {
       return '<div class="row"><span><b>' + (n.date === s.today ? '오늘' : dayName(n.date)) + '</b><br>' + esc(n.text) + '</span><button type="button" class="del" data-note="' + esc(n.id) + '">삭제</button></div>';
     }).join('');
-    $('sDepart').value = s.settings.depart; $('sPlace').value = s.settings.place; $('sCity').value = s.settings.city;
+    $('sDepart').value = s.settings.depart; $('sPlace').value = s.settings.place;
+    var spot = s.settings.spot;
+    $('spotNow').textContent = spot ? '✓ ' + spot.name + ' 날씨를 보여 주고 있어요' : '아직 정하지 않았어요. 동네를 고르면 아이 화면에 날씨와 챙길 것이 나와요.';
+    $('sOff').hidden = !spot;
     var tasks = s.tasks.filter(function (t) { return !t.date || t.date >= s.today; });
     $('list').innerHTML = tasks.map(function (t, i) {
       return '<li data-id="' + esc(t.id) + '"><img src="' + A.small(t.poke) + '" alt="" crossorigin="anonymous"><div class="txt">' + esc(t.emoji + ' ' + t.title) + '<small>' + esc(L.whenLabel(t, now)) + '</small></div><span class="acts">' +
@@ -67,6 +71,7 @@
     return false;
   }
   $('today').addEventListener('click', function (e) {
+    if (e.target.id === 'goSpot') { $('spotTitle').scrollIntoView(); return; }
     var b = e.target.closest('[data-grant]');
     if (b && sure(b, '한 번 더 눌러 주기')) Net.act({ type: 'grant', date: b.getAttribute('data-grant') }).then(function () { toast('볼을 선물했어요!'); }, failed);
   });
@@ -89,12 +94,33 @@
     else if (act !== 'del') Net.act({ type: 'moveTask', id: id, dir: act }).catch(failed);
     else if (sure(b, '정말 삭제')) Net.act({ type: 'deleteTask', id: id }).catch(failed);
   });
-  $('sCity').innerHTML = '<option value="">끄기</option>' + window.Weather.cities.map(function (c) { return '<option>' + c + '</option>'; }).join('');
-  ['sDepart', 'sPlace', 'sCity'].forEach(function (id) {
-    $(id).addEventListener('change', function () {
-      Net.act({ type: 'settings', value: { depart: $('sDepart').value, place: $('sPlace').value, city: $('sCity').value } }).then(function () { toast('저장했어요'); }, function (err) { shown = ''; render(); failed(err); });
-    });
+  function saveSettings(spot) {
+    return Net.act({ type: 'settings', value: { depart: $('sDepart').value, place: $('sPlace').value, spot: spot } }).then(function () { toast('저장했어요'); }, function (err) { shown = ''; render(); failed(err); });
+  }
+  ['sDepart', 'sPlace'].forEach(function (id) { $(id).addEventListener('change', function () { saveSettings(Net.state().settings.spot); }); });
+
+  /* 날씨를 보여 줄 동네 */
+  var Places = window.Places;
+  function options(first, names) { return '<option value="">' + first + '</option>' + names.map(function (n, i) { return '<option value="' + i + '">' + n + '</option>'; }).join(''); }
+  $('sRegion').innerHTML = options('고르기', Places.map(function (p) { return p[0]; }));
+  $('sRegion').addEventListener('change', function () {
+    $('districtLabel').hidden = this.value === '';
+    if (this.value !== '') $('sDistrict').innerHTML = options('고르기', Places[+this.value][1].map(function (d) { return d[0]; }));
   });
+  $('sDistrict').addEventListener('change', function () {
+    if (this.value === '') return;
+    var region = Places[+$('sRegion').value], d = region[1][+this.value];
+    saveSettings({ name: region[0] + ' ' + d[0], lat: d[1], lon: d[2] });
+  });
+  $('sOff').addEventListener('click', function () { $('sRegion').value = ''; $('districtLabel').hidden = true; saveSettings(null); });
+  $('sHere').addEventListener('click', function () {
+    if (!navigator.geolocation) { toast('이 기기에서는 위치를 알 수 없어요. 목록에서 골라 주세요.'); return; }
+    toast('위치를 찾고 있어요…');
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      saveSettings({ name: '우리 동네', lat: pos.coords.latitude, lon: pos.coords.longitude });
+    }, function () { toast('위치를 알 수 없어요. 권한을 허용하거나 목록에서 골라 주세요.'); }, { timeout: 15000, maximumAge: 600000 });
+  });
+
   function leave(url) { return function () { Net.forget(); location.href = url; }; }
   $('back').addEventListener('click', function () {
     // 아이 기기에서는 부모 로그인을 풀고 돌아간다.

@@ -20,3 +20,4 @@ npm test
 ## 출처
 - 포켓몬 이름·진화 정보·이미지: [PokéAPI](https://pokeapi.co/). 이미지는 이 저장소에 포함하지 않고 실행할 때 불러옵니다. Pokémon과 관련 이름·이미지의 권리는 Nintendo, Creatures Inc., GAME FREAK inc.에 있으며, 이 앱은 이들과 관련이 없습니다.
 - 날씨: [Open-Meteo](https://open-meteo.com/)
+- 시·군·구 좌표: 통계청 행정구역경계(2018), [southkorea-maps](https://github.com/southkorea/southkorea-maps)에서 계산

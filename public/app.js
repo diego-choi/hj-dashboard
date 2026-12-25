@@ -52,7 +52,7 @@
     }
     if (!Net.state()) return;
     var state = current(now);
-    window.Weather.setCity(state.settings.city);
+    window.Weather.setSpot(state.settings.spot);
     if (changed('partner', state.partner)) $('walkerImg').src = A.moving(state.partner || 25);
     $('dexCount').textContent = Object.keys(Net.state().owned).length;
     renderTrip(state, now);
@@ -219,7 +219,7 @@
   render(); sync();
   setInterval(render, 1000);
   setInterval(function () { if (!document.hidden && $('login').hidden) sync(); }, 10000);
-  setInterval(window.Weather.update, 600000);
+  setInterval(function () { window.Weather.update(); window.Weather.render(); }, 300000);
   window.addEventListener('resize', function () { last.cards = null; render(); });
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;

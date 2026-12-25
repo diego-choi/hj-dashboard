@@ -19,7 +19,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 #sky { position: absolute; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; pointer-events: none; }
 #sky i { position: absolute; top: -40px; font-style: normal; opacity: .75; animation: fall linear infinite; will-change: transform; }
 @keyframes fall { to { transform: translate3d(40px, 860px, 0) rotate(200deg); } }
-header { position: relative; display: flex; align-items: center; justify-content: space-between; height: 142px; flex: none; }
+header { position: relative; display: flex; align-items: center; justify-content: space-between; height: 146px; flex: none; }
 #now { flex: none; padding-left: 8px; }
 #date { font-size: 24px; font-weight: 800; color: #fff; text-shadow: 0 0 3px #2b3350, 0 0 3px #2b3350, 0 0 3px #2b3350, 0 2px 2px #2b3350; margin-bottom: 2px; }
 #clockRow { display: flex; align-items: flex-end; }
@@ -33,7 +33,12 @@ header { position: relative; display: flex; align-items: center; justify-content
 .day + .day { border-left: 1px solid #dde3f0; }
 .day .ico { display: block; font-size: 22px; line-height: 1.25; }
 .day small { color: #5b6480; font-size: 12px; display: block; }
-.tip { width: 100%; margin-top: 5px; padding-top: 4px; border-top: 1px solid #dde3f0; font-weight: 800; font-size: 16px; text-align: center; }
+.now { flex: none; min-width: 118px; padding: 0 12px 0 6px; text-align: center; } .now b { display: block; font-size: 31px; line-height: 1.15; white-space: nowrap; } .now small { display: block; font-size: 14px; font-weight: 700; color: #5b6480; }
+.now + .dust { margin-right: 6px; }
+#trip, #pack, #notes, #reward { position: relative; }
+#pack { flex: none; display: flex; flex-wrap: wrap; align-items: center; margin-bottom: 12px; padding: 5px 16px 7px; background: #ffe9dc; }
+#pack span { margin-right: 6px; font-size: 18px; font-weight: 700; } #pack b { margin: 2px 0 2px 14px; font-size: 22px; white-space: nowrap; }
+.gap { margin-top: 26px; } .spot { margin-top: 8px; font-weight: 700; line-height: 1.5; }
 #gear { touch-action: none; position: absolute; top: 0; right: 0; width: 52px; height: 52px; border-radius: 50%; border: 0; background: rgba(255,255,255,.55); font-size: 24px; padding: 0; }
 #gear span { display: block; }
 #gear.hold span { transform: rotate(180deg) scale(1.35); transition: transform 2s linear; }
@@ -193,7 +198,7 @@ details { margin-top: 14px; } summary { padding: 10px 0; font-weight: 700; curso
 
 @media (orientation: portrait) {
   #weather { margin-left: 10px; }
-  .day:nth-of-type(n+5) { display: none; }
+  #weather .day:last-of-type { display: none; }
   #count { width: 236px; } #count strong { font-size: 27px; }
   .cols { grid-template-columns: 1fr; }
 }

@@ -28,7 +28,7 @@
         { id: 't3', title: '아침 먹기', poke: 143, emoji: '🍚', days: weekdays.slice(), date: null },
         { id: 't4', title: '가방 챙기기', poke: 4, emoji: '🎒', days: weekdays.slice(), date: null }
       ],
-      settings: { depart: '08:50', place: '학교', city: '' }
+      settings: { depart: '08:50', place: '학교', spot: null }
     };
   }
 
@@ -98,25 +98,34 @@
     if (code <= 1) return '☀️';
     if (code === 2) return '⛅️';
     if (code <= 48) return '☁️';
-    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return '❄️';
+    if (snowy(code)) return '❄️';
     return '🌧';
   }
 
-  function outfit(min, rain, dustLevel) {
-    var tips = [];
-    if (min <= 0) tips.push('두꺼운 겉옷과 장갑');
-    else if (min <= 9) tips.push('따뜻한 겉옷');
-    else if (min <= 16) tips.push('가벼운 겉옷');
-    else tips.push('가벼운 옷차림');
-    if (rain >= 50) tips.push('우산');
-    if (dustLevel >= 2) tips.push('마스크');
-    return '아침 ' + min + '° · ' + tips.join(', ');
+  function snowy(code) { return (code >= 71 && code <= 77) || code === 85 || code === 86; }
+
+  // 밖에 있는 시간대의 예보({feel, temp, rain, code} 목록)로 챙길 것을 정한다. 추위는 체감온도 기준.
+  function packing(hours, dustLevel) {
+    if (!hours.length) return [];
+    function pick(key, fn) { return fn.apply(null, hours.map(function (h) { return h[key]; })); }
+    var feel = pick('feel', Math.min), hot = pick('temp', Math.max), out = [];
+    var snow = hours.some(function (h) { return snowy(h.code); });
+    var wet = pick('rain', Math.max) >= 40 || hours.some(function (h) { return h.code >= 51; });
+    if (snow || wet) out.push(['☔️', '우산']);
+    if (snow) out.push(['👢', '미끄럼 조심']);
+    if (feel <= 0) out.push(['🔥', '핫팩'], ['🧤', '장갑']);
+    if (feel <= 5) out.push(['🧥', '두꺼운 겉옷']);
+    else if (feel <= 12) out.push(['🧥', '따뜻한 겉옷']);
+    else if (feel <= 17) out.push(['🧥', '얇은 겉옷']);
+    if (hot >= 28) out.push(['💧', '물통'], ['🧢', '모자']);
+    if (dustLevel >= 2) out.push(['😷', '마스크']);
+    return out;
   }
 
   return {
     DAY_NAMES: DAY_NAMES, pad: pad, dateKey: dateKey, addDays: addDays, defaults: defaults,
     isTime: isTime, tasksFor: tasksFor,
     progress: progress, minutesLeft: minutesLeft, duration: duration, timeLabel: timeLabel,
-    whenLabel: whenLabel, season: season, dust: dust, weatherIcon: weatherIcon, outfit: outfit
+    whenLabel: whenLabel, season: season, dust: dust, weatherIcon: weatherIcon, packing: packing
   };
 });

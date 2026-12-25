@@ -156,8 +156,15 @@ const PARENT_ACTIONS = {
     const v = a.value || {};
     if (!L.isTime(v.depart)) fail('출발 시각을 확인해 주세요.');
     if (!['학교', '학원', '유치원', '어린이집'].includes(v.place)) fail('가는 곳을 확인해 주세요.');
-    if (typeof v.city !== 'string' || v.city.length > 10) fail('날씨 지역을 확인해 주세요.');
-    s.settings = { depart: v.depart, place: v.place, city: v.city };
+    let spot = null;
+    if (v.spot) {
+      const { name, lat, lon } = v.spot;
+      const ok = typeof name === 'string' && name.trim() && name.length <= 20 && lat >= 33 && lat <= 39 && lon >= 124 && lon <= 132 && typeof lat === 'number' && typeof lon === 'number';
+      if (!ok) fail('우리나라 안의 동네를 골라 주세요.');
+      // 약 1km 단위로 줄여 정확한 집 위치를 남기지 않는다.
+      spot = { name: name.trim(), lat: Math.round(lat * 100) / 100, lon: Math.round(lon * 100) / 100 };
+    }
+    s.settings = { depart: v.depart, place: v.place, spot };
   }
 };
 
