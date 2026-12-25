@@ -132,23 +132,26 @@
     var list = tab === 'mine' ? Dex.all.concat(Dex.forms).filter(function (p) { return mine[p.id]; }) : tab === 'special' ? Dex.forms : Dex.regions[tab - 1].list, pages = Math.max(1, Math.ceil(list.length / PAGE));
     page = Math.min(page, pages - 1);
     function tabButton(key, text, count) { return '<button type="button" data-tab="' + key + '" class="' + (String(tab) === String(key) ? 'on' : '') + '">' + text + (count ? ' <small>' + count + '</small>' : '') + '</button>'; }
-    $('dex').innerHTML = '<div class="bar"><h1>포켓몬 도감 <small>' + n + ' / ' + Dex.all.length.toLocaleString() + (m ? ' · ✨ ' + m : '') + '</small></h1><span><button type="button" data-page="-1"' + (page ? '' : ' disabled') + ' aria-label="이전 쪽">◀</button> <b>' + (page + 1) + ' / ' + pages +
-      '</b> <button type="button" data-page="1"' + (page < pages - 1 ? '' : ' disabled') + ' aria-label="다음 쪽">▶</button> <button type="button" class="primary" data-page="0">닫기</button></span></div>' +
+    $('dex').innerHTML = '<div class="bar"><h1>포켓몬 도감 <small>' + n + ' / ' + Dex.all.length.toLocaleString() + (m ? ' · ✨ ' + m : '') + '</small></h1><button type="button" class="primary" data-page="0">닫기</button></div>' +
       '<div class="tabs">' + tabButton('mine', '내 포켓몬') + Dex.regions.map(function (r) { return tabButton(r.id, (done(r.list) ? '🏆 ' : '') + r.name, have(r.list) + '/' + r.list.length); }).join('') + tabButton('special', '✨ 특별한 모습', m + '/' + Dex.forms.length) + '</div><div class="grid">' +
       list.slice(page * PAGE, (page + 1) * PAGE).map(function (p) {
         var got = !!mine[p.id], me = p.id === partner;
         return '<button type="button" data-mon="' + p.id + '" class="' + (got ? 'got' : 'dark') + (me ? ' mine' : '') + '"' + (got ? '' : ' disabled') + '><small>' + (p.kind ? '✨' : p.id) + '</small>' + (me ? '<em>파트너</em>' : '') + img(A.small(p.id), got ? '●' : '?') + '<b>' + (got ? p.name : '???') + '</b>' + (got ? '<i>Lv. ' + L.levelOf(grown(p.id)) + '</i>' : '') + '</button>';
-      }).join('') + '</div>';
+      }).join('') + '</div>' + pager(pages);
+  }
+  // 화면 아래에 늘 보이는 쪽 번호. 쪽이 많으면 지금 쪽 가까이의 다섯 개만 보여 준다.
+  function pager(pages) {
+    if (pages < 2) return '';
+    var from = Math.max(0, Math.min(page - 2, pages - 5)), html = '';
+    for (var i = from; i < Math.min(pages, from + 5); i++) html += '<button type="button" data-go="' + i + '"' + (i === page ? ' class="on" aria-current="page"' : '') + ' aria-label="' + (i + 1) + '쪽">' + (i + 1) + '</button>';
+    return '<nav class="pager" aria-label="도감 쪽 넘기기"><button type="button" data-go="' + (page - 1) + '"' + (page ? '' : ' disabled') + '>◀ 이전</button><span>' + html + '</span><button type="button" data-go="' + (page + 1) + '"' + (page < pages - 1 ? '' : ' disabled') + '>다음 ▶</button></nav>';
   }
   $('dex').addEventListener('click', function (e) {
     var b = e.target.closest('button');
     if (!b) return;
-    if (b.hasAttribute('data-tab')) { tab = b.getAttribute('data-tab'); if (+tab) tab = +tab; page = 0; dexPage(); return; }
-    if (b.hasAttribute('data-page')) {
-      var d = +b.getAttribute('data-page');
-      if (!d) { $('dex').hidden = true; return; }
-      page += d; dexPage(); return;
-    }
+    if (b.hasAttribute('data-tab')) { tab = b.getAttribute('data-tab'); if (+tab) tab = +tab; page = 0; dexPage(); $('dex').scrollTop = 0; return; }
+    if (b.hasAttribute('data-page')) { $('dex').hidden = true; return; }
+    if (b.hasAttribute('data-go')) { page = +b.getAttribute('data-go'); dexPage(); $('dex').scrollTop = 0; return; }
     var id = +b.getAttribute('data-mon'), got = owned()[id].split('-'), me = Net.state().partner === id;
     var more = Dex.evolutions(owned()).some(function (x) { return x.from === id; }), need = Dex.evolveExp(id);
     show('<div class="reveal">' + img(A.big(id), name(id)) + '</div><h2>' + name(id) + ' Lv. ' + L.levelOf(grown(id)) + '</h2><p>' + (+got[1]) + '월 ' + (+got[2]) + '일에 만났어요' + (more ? ' · Lv. ' + L.levelOf(need) + '에 진화해요' : '') + '</p><div class="line">' +
