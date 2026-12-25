@@ -63,6 +63,17 @@
     return only('school').concat(only('daily'));
   }
 
+  // 한 달 달력. 일요일부터 시작하는 주의 목록이고, 다른 달의 칸은 null이다.
+  function monthWeeks(year, month) {
+    var weeks = [], lead = new Date(year, month, 1).getDay(), last = new Date(year, month + 1, 0).getDate();
+    for (var n = 1 - lead; n <= last; n += 7) {
+      var week = [];
+      for (var i = n; i < n + 7; i++) week.push(i < 1 || i > last ? null : dateKey(new Date(year, month, i)));
+      weeks.push(week);
+    }
+    return weeks;
+  }
+
   function progress(state, now, area) {
     var list = tasksFor(state, now, area), ids = state.checks[dateKey(now)] || [];
     var done = list.filter(function (t) { return ids.indexOf(t.id) !== -1; }).length;
@@ -175,7 +186,7 @@
     GAME: GAME, levelOf: levelOf, earned: earned,
     offOn: offOn, eventsFor: eventsFor,
     DAY_NAMES: DAY_NAMES, pad: pad, dateKey: dateKey, addDays: addDays, defaults: defaults,
-    isTime: isTime, tasksFor: tasksFor, areaOf: areaOf,
+    isTime: isTime, monthWeeks: monthWeeks, tasksFor: tasksFor, areaOf: areaOf,
     progress: progress, restTime: restTime, awakeTime: awakeTime, minutesLeft: minutesLeft, duration: duration, timeLabel: timeLabel, timeRange: timeRange, eventPast: eventPast,
     whenLabel: whenLabel, season: season, dust: dust, weatherIcon: weatherIcon, packing: packing
   };

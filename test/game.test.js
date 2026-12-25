@@ -225,3 +225,12 @@ test('등교 준비와 매일 할 일을 따로 끈다', () => {
   assert.equal(run(s, { type: 'moveTask', id: 't4', dir: 'down' }).tasks.map((t) => t.id).join(), 't1,t2,t3,t4,n1');
   assert.equal(run(s, { type: 'moveTask', id: 't4', dir: 'up' }).tasks.map((t) => t.id).join(), 't1,t2,t4,t3,n1'); run(s, { type: 'moveTask', id: 'zz', dir: 'up' });
 });
+test('도장은 확인한 날에만 찍히고, 오래된 도장과 쉬는 날도 달력에 남는다', () => {
+  let s = checkAll(G.create()); assert.deepEqual(G.view(s, MON).stamps, []);
+  s = run(s, { type: 'confirm', date: '2026-12-28' }); s = run(s, { type: 'addOff', from: '2026-12-29', to: '2026-12-29', reason: '체험' });
+  s = run(s, { type: 'addNote', date: L.dateKey(day(90)), text: '봄' }, day(90));
+  const v = G.view(s, day(90)); assert.deepEqual(v.stamps, ['2026-12-28']); assert.equal(v.since, '2026-12-28'); assert.equal(v.offs[0].reason, '체험');
+  // 지난 쉬는 날은 20개 제한에 들어가지 않는다.
+  for (let i = 0; i < 20; i++) s = run(s, { type: 'addOff', from: L.dateKey(day(100 + i)), to: L.dateKey(day(100 + i)) }, day(90));
+  assert.throws(() => run(s, { type: 'addOff', from: L.dateKey(day(130)), to: L.dateKey(day(130)) }, day(90)), /20개/);
+});

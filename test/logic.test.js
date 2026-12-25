@@ -54,3 +54,10 @@ test('일정의 시간 범위와 지난 일정', function () {
   function past(e, h, m) { return L.eventPast(e, new Date(2026, 11, 28, h, m)); }
   assert.deepEqual([past({ time: '14:00', end: '15:30' }, 15, 29), past({ time: '14:00', end: '15:30' }, 15, 30), past({ time: '14:00' }, 14, 59), past({ time: '14:00' }, 15, 0)], [false, true, false, true]);
 });
+test('한 달 달력은 일요일부터 시작하고 다른 달은 비운다', function () {
+  var dec = L.monthWeeks(2026, 11), feb = L.monthWeeks(2026, 1), jan = L.monthWeeks(2028, 1);
+  assert.deepEqual(dec[0], [null, null, '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05']);
+  assert.deepEqual([dec.length, dec[4][4], dec[4][5]], [5, '2026-12-31', null]);
+  assert.deepEqual([feb.length, feb[0][0], feb[3][6]], [4, '2026-02-01', '2026-02-28']);
+  assert.equal([].concat.apply([], jan).filter(Boolean).length, 29); assert.equal(L.monthWeeks(2026, 7).length, 6);
+});

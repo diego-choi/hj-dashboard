@@ -218,7 +218,7 @@ const PARENT_ACTIONS = {
     if (a.to < a.from) fail('끝나는 날이 시작하는 날보다 빨라요.');
     if (a.to > L.dateKey(L.addDays(parseDay(a.from), MAX_OFF_DAYS - 1))) fail('한 번에 100일까지 정할 수 있어요.');
     if (s.offs.some((o) => !!o.all === all && o.from <= a.to && a.from <= o.to)) fail('이미 쉬는 날로 정한 날이 들어 있어요.', 409);
-    if (s.offs.length >= MAX_OFFS) fail('쉬는 날은 20개까지 정할 수 있어요.');
+    if (s.offs.filter((o) => o.to >= L.dateKey(ctx.now)).length >= MAX_OFFS) fail('쉬는 날은 20개까지 정할 수 있어요.');
     s.seq = (s.seq || 0) + 1;
     s.offs.push({ id: 'o' + s.seq, from: a.from, to: a.to, reason, all });
     s.offs.sort((x, y) => (x.from < y.from ? -1 : 1));
@@ -291,7 +291,7 @@ function apply(state, action, { now, parent = false, rand = Math.random }) {
   for (const key of Object.keys(s.checks)) if (key < oldest) delete s.checks[key];
   s.tasks = s.tasks.filter((t) => !t.date || t.date >= oldest);
   s.notes = s.notes.filter((n) => n.date >= L.dateKey(now));
-  s.offs = s.offs.filter((o) => o.to >= oldest);
+  // 지난 쉬는 날은 달력에 보여 주려고 남긴다.
   pruneEdits(s, L.dateKey(now));
   s.rev = state.rev + 1;
   return s;
@@ -308,6 +308,7 @@ function view(state, now) {
   }
   return {
     rev: s.rev, today: L.dateKey(now), tasks: s.tasks, settings: s.settings, checks: s.checks, notes: s.notes, offs: s.offs, plans: s.plans, edits: s.edits,
+    since: s.since || L.dateKey(now), stamps: Object.keys(s.days).filter((k) => s.days[k] === 'confirmed').sort(),
     pending: Object.keys(s.days).filter((k) => s.days[k] === 'pending').sort(), recent,
     confirmed: confirmedCount(s), balls: s.balls, owned: s.owned, partner: s.partner, exp: s.exp, grow: s.grow,
     stock: { normal: unmet(s, 0).length, super: unmet(s, 1).length, master: unmet(s, 2).length }

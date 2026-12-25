@@ -32,7 +32,7 @@
   function current(now) {
     var s = Net.state(), day = L.dateKey(now), checks = {};
     checks[day] = Net.checks(day);
-    return { tasks: s.tasks, plans: s.plans, edits: s.edits, offs: s.offs, off: L.offOn(s, day), settings: s.settings, partner: s.partner, grown: (s.grow || {})[s.partner] || 0, exp: s.exp || 0, confirmed: s.confirmed, owned: s.owned, balls: s.balls, pending: s.pending, recent: s.recent, notes: (s.notes || []).filter(function (n) { return n.date === day; }), checks: checks };
+    return { tasks: s.tasks, plans: s.plans, edits: s.edits, offs: s.offs, off: L.offOn(s, day), settings: s.settings, partner: s.partner, grown: (s.grow || {})[s.partner] || 0, exp: s.exp || 0, confirmed: s.confirmed, owned: s.owned, balls: s.balls, pending: s.pending, recent: s.recent, stamps: s.stamps || [], since: s.since || day, notes: (s.notes || []).filter(function (n) { return n.date === day; }), checks: checks };
   }
 
   function render() {
@@ -59,18 +59,19 @@
     renderTrip(state, now);
     renderPlans(state, now);
     renderWeek(state, now);
+    renderMonth(state, now);
     renderNotes(state.notes);
     renderBuddy(state, now);
     renderReward(state, now);
     renderCards(state, now);
   }
 
-  /* 왼쪽 탭: 홈과 일주일 시간표. 2분 동안 만지지 않거나 앱을 다시 열면 홈으로 돌아온다. */
-  var HOME_AFTER = 120000, tab = 'home';
+  /* 왼쪽 탭: 홈, 일주일 시간표, 한 달 도장 달력. 2분 동안 만지지 않거나 앱을 다시 열면 홈으로 돌아온다. */
+  var HOME_AFTER = 120000, tab = 'home', monthBack = 0;
   function showTab(name) {
     if (tab === name) return;
     tab = name;
-    $('board').hidden = tab !== 'home'; $('weekView').hidden = tab !== 'week'; $('weekView').scrollTop = 0;
+    $('board').hidden = tab !== 'home'; $('weekView').hidden = tab !== 'week'; $('weekView').scrollTop = 0; $('monthView').hidden = tab !== 'month'; monthBack = 0;
     Array.prototype.forEach.call($('rail').children, function (b) {
       var on = b.getAttribute('data-tab') === tab;
       b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on);
@@ -94,6 +95,39 @@
         }).join('') || (d.off ? '' : '<p class="none">일정 없음</p>')) + '</div></div>';
     }).join('');
   }
+
+  /* 한 달 달력: 부모님이 확인한 날에 도장을 찍는다. 못 한 날은 따로 표시하지 않는다. */
+  function renderMonth(state, now) {
+    if (tab !== 'month') return;
+    var today = L.dateKey(now), first = new Date(now.getFullYear(), now.getMonth() - monthBack, 1), month = L.dateKey(first).slice(0, 7);
+    var wait = state.pending.slice(), p = L.progress(state, now);
+    // 오프라인에서 마친 오늘도 바로 확인 대기로 보여 준다.
+    if (p.total && !p.left) wait.push(today);
+    var older = [state.since].concat(state.stamps).some(function (d) { return d.slice(0, 7) < month; });
+    var weeks = L.monthWeeks(first.getFullYear(), first.getMonth()).map(function (w) {
+      return w.map(function (key) {
+        var off = key && L.offOn(state, key);
+        return key && { key: key, mark: state.stamps.indexOf(key) !== -1 ? 'got' : wait.indexOf(key) !== -1 ? 'wait' : off ? 'off' : '', reason: off ? off.reason || '쉬는 날' : '' };
+      });
+    });
+    if (!changed('month', JSON.stringify([today, weeks, older]))) return;
+    var got = state.stamps.filter(function (d) { return d.slice(0, 7) === month; }).length;
+    var SAY = { got: ', 도장 받음', wait: ', 부모님 확인 기다림', off: ', 쉬는 날', '': '' };
+    $('monthView').innerHTML = '<div class="mhead"><button type="button" data-month="1" aria-label="지난달"' + (older ? '' : ' disabled') + '>◀</button><h2>' + (first.getFullYear() === now.getFullYear() ? '' : first.getFullYear() + '년 ') + (first.getMonth() + 1) + '월</h2><button type="button" data-month="-1" aria-label="다음 달"' + (monthBack ? '' : ' disabled') + '>▶</button><p>도장 <b>' + got + '개</b></p></div>' +
+      '<div class="mrow names">' + L.DAY_NAMES.map(function (n, i) { return '<span class="' + (i ? i === 6 ? 'sat' : '' : 'sun') + '">' + n + '</span>'; }).join('') + '</div>' +
+      weeks.map(function (w) {
+        return '<div class="mrow">' + w.map(function (d, i) {
+          if (!d) return '<div class="md blank"></div>';
+          var n = +d.key.slice(8);
+          return '<div class="md ' + d.mark + (d.key === today ? ' today' : '') + (i ? i === 6 ? ' sat' : '' : ' sun') + '" role="img" aria-label="' + n + '일' + SAY[d.mark] + '"><small>' + n + '</small>' +
+            (d.mark === 'off' ? '<em>🌙 <span>' + esc(d.reason) + '</span></em>' : d.mark ? img(A.ball('normal'), '🏅') : '') + '</div>';
+        }).join('') + '</div>';
+      }).join('') + '<p class="mhelp">부모님이 확인하면 도장이 찍혀요. 흐린 도장은 확인을 기다리는 날이에요.</p>';
+  }
+  $('monthView').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-month]');
+    if (b) { monthBack = Math.max(0, monthBack + +b.getAttribute('data-month')); render(); }
+  });
 
   /* 쉼 화면: 아이 기기를 쓰지 않는 시간에는 어두운 시계만 두고 2분마다 자리를 옮긴다. */
   var REST_AFTER = 180000, REST_MOVE = 120000, touched = Date.now();
