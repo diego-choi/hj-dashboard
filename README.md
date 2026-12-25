@@ -97,7 +97,7 @@ bash deploy/deploy.sh <사용자@VM주소> <도메인>
 ```
 
 - VM이 매일 새벽 3시 30분에 백업하고 14개를 보관합니다.
-- `bash deploy/mac-backup.sh install <사용자@VM주소>`를 한 번 실행하면 Mac이 매일 그 백업을 `~/hj-dashboard-backups`로 가져옵니다.
+- VM 밖에도 두려면 가끔 `bash deploy/mac-backup.sh <사용자@VM주소>`를 실행합니다. 최신 백업을 Mac의 `~/hj-dashboard-backups`로 가져옵니다. 자동으로는 하지 않습니다.
 - 부모 페이지에서 내려받은 백업은 서버를 멈추고 `node server/restore.js <파일>`로 되돌립니다.
 
 자세한 순서와 주의할 점은 [deploy/README.md](deploy/README.md)에 있습니다.

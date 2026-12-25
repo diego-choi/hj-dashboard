@@ -8,8 +8,8 @@ Ubuntu 24.04 기준. 2026-12-26에 Oracle Cloud 무료 VM에 설치했다. VM �
 2. Oracle 콘솔의 Security List에서 TCP 80, 443을 연다. 8348은 열지 않는다.
 3. Mac의 이 폴더에서 실행한다. 중간에 부모 비밀번호와 PIN을 묻는다.
    `bash deploy/deploy.sh <사용자@VM주소> <도메인>`
-4. 매일 Mac으로 백업을 가져오게 한다.
-   `bash deploy/mac-backup.sh install <사용자@VM주소>`
+4. VM 밖에도 백업을 두려면 가끔 직접 실행한다.
+   `bash deploy/mac-backup.sh <사용자@VM주소>`
 
 앱을 고친 뒤에는 커밋하고 3번을 다시 실행한다. 기록과 비밀번호는 그대로 남고, 새 버전이 켜지지 않으면 이전 버전으로 되돌린다.
 
