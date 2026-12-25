@@ -6,10 +6,10 @@ const { openStore } = require('../server/store.js'), { createApp } = require('..
 const PASSWORD = crypto.randomBytes(12).toString('hex'), PIN = String(crypto.randomInt(1000, 10000)), WRONG = PIN === '1111' ? '2222' : '1111';
 const root = path.join(__dirname, '..');
 
-async function start(file = ':memory:', time = { now: Date.parse('2026-12-28T08:10:00+09:00') }) {
+async function start(file = ':memory:', time = { now: Date.parse('2026-12-28T08:10:00+09:00') }, setup = {}) {
   const store = openStore(file);
-  if (!store.get('secrets')) store.set('secrets', { password: await hash(PASSWORD), pin: await hash(PIN) });
-  const server = createApp(store, { clock: () => time.now });
+  if (!store.get('secrets') && !setup.fresh) store.set('secrets', { password: await hash(PASSWORD), pin: await hash(PIN) });
+  const server = createApp(store, { clock: () => time.now, allowSetup: setup.allow });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = 'http://127.0.0.1:' + server.address().port;
   const client = (jar = {}) => {
@@ -107,5 +107,18 @@ test('화면 파일만 열리고 서버 파일은 열리지 않는다', async ()
   assert.equal(r.status, 200); assert.match(r.headers.get('content-security-policy'), /default-src 'self'/);
   assert.equal((await c.get('/', { 'If-None-Match': r.headers.get('etag') })).status, 304);
   for (const u of ['/server/app.js', '/..%2fserver/app.js', '/%2e%2e/package.json', '/data.db', '/.git/config']) assert.equal((await c.get(u)).status, 404);
+  await s.stop();
+});
+test('브라우저 첫 설정은 허용한 서버에서 한 번만 된다', async () => {
+  const good = { password: PASSWORD, pin: PIN };
+  let s = await start(undefined, undefined, { fresh: true }), c = s.client();
+  assert.equal((await c.get('/api/state')).data.setup, false); assert.equal((await c.post('/api/setup', good)).status, 403); await s.stop();
+  s = await start(undefined, undefined, { fresh: true, allow: true }); c = s.client();
+  assert.equal((await c.get('/api/state')).data.setup, true);
+  for (const bad of [{ password: 'short', pin: PIN }, { password: PASSWORD, pin: '12' }, { password: PASSWORD, pin: 1234 }, {}]) assert.equal((await c.post('/api/setup', bad)).status, 400);
+  const two = await Promise.all([c.post('/api/setup', good), c.post('/api/setup', good)]);
+  assert.deepEqual(two.map((r) => r.status).sort(), [200, 403]);
+  assert.equal((await c.get('/api/state')).data.setup, false);
+  assert.equal((await c.post('/api/login', { password: PASSWORD })).status, 200);
   await s.stop();
 });

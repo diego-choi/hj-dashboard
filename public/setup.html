@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>등교 준비 · 처음 설정</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="등교 부모">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#8fb8ee">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="scroll">
+<form id="setupForm" class="box narrow">
+  <h1>처음 설정</h1>
+  <p>부모만 아는 비밀번호와 PIN을 정해 주세요.</p>
+  <label>부모 비밀번호 (10자 이상)<input id="password" type="password" autocomplete="new-password"></label>
+  <label>비밀번호 한 번 더<input id="again" type="password" autocomplete="new-password"></label>
+  <label>PIN (숫자 4자리)<input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+  <p id="error" role="alert" hidden></p>
+  <button type="submit" class="primary">저장하고 시작하기</button>
+</form>
+<div id="toast" role="status" hidden></div>
+
+<script src="ui.js"></script>
+<script src="net.js"></script>
+<script src="setup.js"></script>
+</body>
+</html>

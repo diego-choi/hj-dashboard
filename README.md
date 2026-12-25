@@ -6,11 +6,11 @@
 Node 22.13 이상이 필요하고, 설치할 패키지는 없습니다.
 
 ```bash
-node server/set-password.js   # 부모 비밀번호와 PIN 정하기
-npm start                     # http://localhost:8348
+npm run try   # http://localhost:8348 에서 비밀번호를 정하고 바로 써보기
 npm test
 ```
 
+- 외부에 공개할 서버에서는 `npm run try`를 쓰지 않는다. `node server/set-password.js`로 비밀번호를 정한 뒤 `npm start`로 켠다.
 - 아이 화면은 `/`, 부모 페이지는 `/parent.html`입니다.
 - 데이터는 `DB_FILE`(기본 `data.db`)에 저장됩니다.
 - 구형 iPad Safari에서 돌아가도록 `public/`은 빌드 없이 옛 문법으로 작성합니다.

@@ -11,7 +11,10 @@
       .then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (data) {
           if (r.ok) return data;
-          var e = new Error(data.error || '서버에 문제가 생겼어요.'); e.status = r.status; throw e;
+          var e = new Error(data.error || '서버에 문제가 생겼어요.'); e.status = r.status;
+          // 아직 비밀번호를 정하지 않은 내 컴퓨터의 서버라면 설정 화면으로 간다.
+          if (data.setup) location.href = 'setup.html';
+          throw e;
         });
       }, function () { var e = new Error('인터넷에 연결되면 할 수 있어요.'); e.status = 0; throw e; });
   }

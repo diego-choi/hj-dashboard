@@ -35,7 +35,7 @@ function loadStatic() {
   return files;
 }
 
-function createApp(store, { clock = Date.now } = {}) {
+function createApp(store, { clock = Date.now, allowSetup = false } = {}) {
   const files = loadStatic();
   const loginLimit = A.limiter(10, 15 * MIN, clock), pinLimit = A.limiter(5, 5 * MIN, clock);
 
@@ -61,6 +61,8 @@ function createApp(store, { clock = Date.now } = {}) {
     store.addSession(A.tokenHash(token), role, clock() + ms, clock());
     return cookie(role, token, ms);
   }
+  // 브라우저에서 비밀번호를 처음 정하는 화면. 내 컴퓨터에서 써볼 때만 켜고, 한 번 정하면 닫힌다.
+  const needsSetup = () => allowSetup && !store.get('secrets');
   const payload = (who, state = store.state()) => ({ ...G.view(state, new Date(clock())), role: who.parent ? 'parent' : 'kid', kidDevice: !!who.kid });
 
   async function readJson(req) {
@@ -80,7 +82,7 @@ function createApp(store, { clock = Date.now } = {}) {
   async function api(req, res, url) {
     const who = sessions(req);
     if (req.method === 'GET' && url.pathname === '/api/state') {
-      if (!who.parent && !who.kid) return send(res, 401, { error: '로그인이 필요해요.' });
+      if (!who.parent && !who.kid) return send(res, 401, { error: '로그인이 필요해요.', setup: needsSetup() });
       const headers = {};
       // 아이 기기는 쓰는 동안 등록이 풀리지 않게 한 달마다 늘려 준다.
       if (who.kid && who.kid.expires - clock() < KID_MS - 30 * DAY) {
@@ -97,6 +99,16 @@ function createApp(store, { clock = Date.now } = {}) {
     if (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) return send(res, 403, { error: '허용되지 않은 요청이에요.' });
     const body = await readJson(req);
 
+    if (url.pathname === '/api/setup') {
+      const { password, pin } = body;
+      if (!needsSetup()) return send(res, 403, { error: '이미 설정했거나 여기서는 정할 수 없어요.' });
+      if (typeof password !== 'string' || password.length < 10 || password.length > 200) return send(res, 400, { error: '비밀번호는 10자 이상이어야 해요.' });
+      if (!/^\d{4}$/.test(typeof pin === 'string' ? pin : '')) return send(res, 400, { error: 'PIN은 숫자 4자리여야 해요.' });
+      const secrets = { password: await A.hash(password), pin: await A.hash(pin) };
+      if (!needsSetup()) return send(res, 403, { error: '이미 설정했어요.' });
+      store.set('secrets', secrets);
+      return send(res, 200, { ok: true });
+    }
     if (url.pathname === '/api/login') {
       const secrets = store.get('secrets'), ip = clientIp(req);
       if (!secrets) return send(res, 503, { error: '서버에 비밀번호가 아직 설정되지 않았어요.' });
