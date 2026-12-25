@@ -1,0 +1,111 @@
+'use strict';
+process.env.TZ = 'Asia/Seoul';
+const test = require('node:test'), assert = require('node:assert'), fs = require('node:fs'), os = require('node:os'), path = require('node:path'), crypto = require('node:crypto');
+const { execFileSync } = require('node:child_process');
+const { openStore } = require('../server/store.js'), { createApp } = require('../server/app.js'), { hash } = require('../server/auth.js');
+const PASSWORD = crypto.randomBytes(12).toString('hex'), PIN = String(crypto.randomInt(1000, 10000)), WRONG = PIN === '1111' ? '2222' : '1111';
+const root = path.join(__dirname, '..');
+
+async function start(file = ':memory:', time = { now: Date.parse('2026-12-28T08:10:00+09:00') }) {
+  const store = openStore(file);
+  if (!store.get('secrets')) store.set('secrets', { password: await hash(PASSWORD), pin: await hash(PIN) });
+  const server = createApp(store, { clock: () => time.now });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const client = (jar = {}) => {
+    const call = async (method, url, body, headers = {}) => {
+      const r = await fetch(base + url, { method, headers: { 'Content-Type': 'application/json', Cookie: Object.entries(jar).map((x) => x.join('=')).join('; '), ...headers }, body: body && JSON.stringify(body) });
+      const set = r.headers.getSetCookie();
+      for (const c of set) { const [k, v] = c.split(';')[0].split('='); if (v) jar[k] = v; else delete jar[k]; }
+      const text = await r.text(); let data; try { data = JSON.parse(text); } catch { data = text; }
+      return { status: r.status, data, set, headers: r.headers };
+    };
+    return { jar, get: (u, h) => call('GET', u, null, h), post: (u, b, h) => call('POST', u, b, h), act: (action, pin) => call('POST', '/api/action', { action, pin }) };
+  };
+  return { store, time, client, stop: () => new Promise((r) => { server.close(() => { store.close(); r(); }); server.closeAllConnections(); }) };
+}
+async function devices(s) {
+  const parent = s.client(), kid = s.client();
+  assert.equal((await parent.post('/api/login', { password: PASSWORD })).status, 200);
+  await kid.post('/api/login', { password: PASSWORD }); await kid.post('/api/device', {});
+  return { parent, kid };
+}
+const checkAll = async (c, date) => { let r; for (const id of ['t1', 't2', 't3', 't4']) r = await c.act({ type: 'check', date, id, on: true }); return r; };
+
+test('로그인하지 않으면 상태·행동·백업을 쓸 수 없다', async () => {
+  const s = await start(), c = s.client();
+  for (const r of [await c.get('/api/state'), await c.act({ type: 'starter', id: 1 }), await c.post('/api/device', {}), await c.get('/api/backup'), await c.post('/api/login', { password: 'wrong' }), await c.post('/api/login', {})]) assert.equal(r.status, 401);
+  c.jar.parent = 'fake'; assert.equal((await c.get('/api/state')).status, 401);
+  await s.stop();
+});
+test('쿠키 속성과 출처 검사', async () => {
+  const s = await start(), c = s.client(), r = await c.post('/api/login', { password: PASSWORD });
+  assert.match(r.set[0], /HttpOnly; Secure; SameSite=Lax/);
+  assert.equal((await c.post('/api/logout', {}, { Origin: 'https://evil.example' })).status, 403);
+  assert.equal((await c.post('/api/logout', {}, { Origin: 'null' })).status, 400);
+  assert.equal((await c.post('/api/logout', {}, { 'Content-Type': 'text/plain' })).status, 415);
+  assert.equal((await c.post('/api/action', { x: 'a'.repeat(20000) })).status, 413);
+  await s.stop();
+});
+test('아이는 체크하고, 부모가 확인하면 볼이 생기고, 두 번 눌러도 한 번만 쓰인다', async () => {
+  const s = await start(), { parent, kid } = await devices(s);
+  assert.equal((await kid.get('/api/state')).data.role, 'kid');
+  for (const a of [{ type: 'grant', date: '2026-12-28' }, { type: 'settings', value: {} }, { type: 'deleteTask', id: 't1' }]) assert.equal((await kid.act(a)).status, 403);
+  assert.equal((await kid.get('/api/backup')).status, 401);
+  assert.deepEqual((await checkAll(kid, '2026-12-28')).data.pending, ['2026-12-28']);
+  assert.equal((await parent.act({ type: 'confirm', date: '2026-12-28' })).data.balls.length, 1);
+  await kid.act({ type: 'starter', id: 4 });
+  const two = await Promise.all([kid.act({ type: 'evolve', from: 4, to: 5 }), kid.act({ type: 'evolve', from: 4, to: 5 })]);
+  assert.deepEqual(two.map((r) => r.status).sort(), [200, 409]);
+  await s.stop();
+});
+test('iPad에서는 PIN으로 확인하고, 다섯 번 틀리면 5분 막힌다', async () => {
+  const s = await start(), { kid } = await devices(s), confirm = { type: 'confirm', date: '2026-12-28' };
+  await checkAll(kid, '2026-12-28');
+  assert.equal((await kid.act(confirm)).status, 403);
+  const tries = await Promise.all(Array.from({ length: 8 }, () => kid.act(confirm, WRONG)));
+  assert.equal(tries.filter((r) => r.status === 403).length, 4); assert.equal(tries.filter((r) => r.status === 429).length, 4);
+  assert.equal((await kid.act(confirm, PIN)).status, 429);
+  s.time.now += 5 * 60000 + 1;
+  assert.equal((await kid.act(confirm, PIN)).data.balls.length, 1);
+  await s.stop();
+});
+test('로그인은 주소별로 열 번까지 틀릴 수 있다', async () => {
+  const s = await start(), c = s.client(), h = (ip) => ({ 'X-Forwarded-For': ip });
+  const r = []; for (let i = 0; i < 11; i++) r.push((await c.post('/api/login', { password: 'x' }, h('9.9.9.' + i + ', 1.1.1.1'))).status);
+  assert.deepEqual(r.slice(9), [401, 429]);
+  assert.equal((await c.post('/api/login', { password: PASSWORD }, h('2.2.2.2'))).status, 200);
+  await s.stop();
+});
+test('아이 기기에서 한 부모 로그인은 15분 뒤 풀리고 아이 등록은 남는다', async () => {
+  const s = await start(), { kid } = await devices(s);
+  await kid.post('/api/login', { password: PASSWORD });
+  assert.equal((await kid.get('/api/state')).data.role, 'parent');
+  s.time.now += 15 * 60000 + 1;
+  assert.equal((await kid.get('/api/state')).data.role, 'kid');
+  s.time.now += 40 * 86400000;
+  const r = await kid.get('/api/state'); assert.equal(r.status, 200); assert.match(r.set[0], /^kid=/);
+  await s.stop();
+});
+test('다시 켜도 남고, 백업·복원과 DB 백업이 된다', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pokedex-')), file = path.join(dir, 'a.db');
+  let s = await start(file); let { parent } = await devices(s);
+  await parent.act({ type: 'starter', id: 25 });
+  const jar = parent.jar, backup = (await parent.get('/api/backup')).data; await s.stop();
+  s = await start(file); parent = s.client(jar);
+  const st = (await parent.get('/api/state')).data; assert.equal(st.partner, 25); assert.ok(st.owned[25]); await s.stop();
+  const env = { ...process.env, DB_FILE: path.join(dir, 'b.db'), NODE_NO_WARNINGS: '1' }, json = path.join(dir, 'b.json');
+  fs.writeFileSync(json, JSON.stringify(backup));
+  execFileSync(process.execPath, ['server/restore.js', json], { cwd: root, env });
+  const copy = execFileSync(process.execPath, ['server/backup.js', path.join(dir, 'backups')], { cwd: root, env }).toString().trim();
+  const restored = openStore(copy); assert.deepEqual(restored.state(), backup); restored.close();
+  fs.writeFileSync(json, '{"tasks":[]}');
+  assert.throws(() => execFileSync(process.execPath, ['server/restore.js', json], { cwd: root, env, stdio: 'pipe' }));
+});
+test('화면 파일만 열리고 서버 파일은 열리지 않는다', async () => {
+  const s = await start(), c = s.client(), r = await c.get('/');
+  assert.equal(r.status, 200); assert.match(r.headers.get('content-security-policy'), /default-src 'self'/);
+  assert.equal((await c.get('/', { 'If-None-Match': r.headers.get('etag') })).status, 304);
+  for (const u of ['/server/app.js', '/..%2fserver/app.js', '/%2e%2e/package.json', '/data.db', '/.git/config']) assert.equal((await c.get(u)).status, 404);
+  await s.stop();
+});

@@ -1,0 +1,4 @@
+*.db
+*.db-*
+*.before-restore-*.json
+backups/

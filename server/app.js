@@ -1,0 +1,154 @@
+'use strict';
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const G = require('./game.js');
+const A = require('./auth.js');
+
+const PUBLIC = path.join(__dirname, '..', 'public');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const MIN = 60 * 1000, DAY = 24 * 60 * MIN;
+const PARENT_MS = 90 * DAY, PARENT_ON_KID_MS = 15 * MIN, KID_MS = 390 * DAY;
+const HEADERS = {
+  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data: https://raw.githubusercontent.com; style-src 'self' 'unsafe-inline'; " +
+    "connect-src 'self' https://raw.githubusercontent.com https://api.open-meteo.com https://air-quality-api.open-meteo.com; " +
+    "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+};
+
+/* 정적 파일은 시작할 때 모두 읽어 둔다. 목록에 없는 경로는 열리지 않는다. */
+function loadStatic() {
+  const files = new Map();
+  for (const name of fs.readdirSync(PUBLIC, { recursive: true })) {
+    const full = path.join(PUBLIC, name), type = TYPES[path.extname(name)];
+    if (!type || !fs.statSync(full).isFile()) continue;
+    const body = fs.readFileSync(full);
+    files.set('/' + name.split(path.sep).join('/'), { body, type, etag: '"' + crypto.createHash('sha1').update(body).digest('hex') + '"' });
+  }
+  files.set('/', files.get('/index.html'));
+  return files;
+}
+
+function createApp(store, { clock = Date.now } = {}) {
+  const files = loadStatic();
+  const loginLimit = A.limiter(10, 15 * MIN, clock), pinLimit = A.limiter(5, 5 * MIN, clock);
+
+  function send(res, status, data, headers = {}) {
+    const body = data === undefined ? '' : JSON.stringify(data);
+    res.writeHead(status, { ...HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
+    res.end(body);
+  }
+  const cookie = (role, value, ms) => `${role}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${Math.floor(ms / 1000)}`;
+
+  function sessions(req) {
+    const out = {};
+    for (const part of (req.headers.cookie || '').split(';')) {
+      const [role, token] = part.trim().split('=');
+      if ((role !== 'parent' && role !== 'kid') || !token) continue;
+      const hash = A.tokenHash(token), row = store.session(hash, clock());
+      if (row && row.role === role) out[role] = { hash, token, expires: row.expires };
+    }
+    return out;
+  }
+  function open(role, ms) {
+    const token = A.newToken();
+    store.addSession(A.tokenHash(token), role, clock() + ms, clock());
+    return cookie(role, token, ms);
+  }
+  const payload = (who, state = store.state()) => ({ ...G.view(state, new Date(clock())), role: who.parent ? 'parent' : 'kid', kidDevice: !!who.kid });
+
+  async function readJson(req) {
+    if (!/^application\/json\b/.test(req.headers['content-type'] || '')) throw new G.GameError('잘못된 요청이에요.', 415);
+    const chunks = []; let size = 0;
+    for await (const c of req) {
+      size += c.length;
+      if (size > 16384) throw new G.GameError('요청이 너무 커요.', 413);
+      chunks.push(c);
+    }
+    try { const v = JSON.parse(Buffer.concat(chunks).toString()); if (v && typeof v === 'object') return v; } catch { /* 아래에서 처리 */ }
+    throw new G.GameError('잘못된 요청이에요.');
+  }
+  // Caddy가 마지막에 붙인 주소만 믿는다. 앞부분은 보내는 쪽이 꾸밀 수 있다.
+  const clientIp = (req) => (req.headers['x-forwarded-for'] || '').split(',').pop().trim() || req.socket.remoteAddress;
+
+  async function api(req, res, url) {
+    const who = sessions(req);
+    if (req.method === 'GET' && url.pathname === '/api/state') {
+      if (!who.parent && !who.kid) return send(res, 401, { error: '로그인이 필요해요.' });
+      const headers = {};
+      // 아이 기기는 쓰는 동안 등록이 풀리지 않게 한 달마다 늘려 준다.
+      if (who.kid && who.kid.expires - clock() < KID_MS - 30 * DAY) {
+        store.extendSession(who.kid.hash, clock() + KID_MS);
+        headers['Set-Cookie'] = cookie('kid', who.kid.token, KID_MS);
+      }
+      return send(res, 200, payload(who), headers);
+    }
+    if (req.method === 'GET' && url.pathname === '/api/backup') {
+      if (!who.parent) return send(res, 401, { error: '로그인이 필요해요.' });
+      return send(res, 200, store.state(), { 'Content-Disposition': 'attachment; filename="pokedex-backup.json"' });
+    }
+    if (req.method !== 'POST') return send(res, 404, { error: '없는 주소예요.' });
+    if (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) return send(res, 403, { error: '허용되지 않은 요청이에요.' });
+    const body = await readJson(req);
+
+    if (url.pathname === '/api/login') {
+      const secrets = store.get('secrets'), ip = clientIp(req);
+      if (!secrets) return send(res, 503, { error: '서버에 비밀번호가 아직 설정되지 않았어요.' });
+      if (!loginLimit.take(ip)) return send(res, 429, { error: '여러 번 틀렸어요. 15분 뒤에 다시 해 주세요.' });
+      if (!await A.verify(body.password, secrets.password)) return send(res, 401, { error: '비밀번호가 맞지 않아요.' });
+      loginLimit.clear(ip);
+      if (who.parent) store.dropSession(who.parent.hash);
+      return send(res, 200, { ok: true, kidDevice: !!who.kid }, { 'Set-Cookie': open('parent', who.kid ? PARENT_ON_KID_MS : PARENT_MS) });
+    }
+    if (url.pathname === '/api/logout') {
+      if (who.parent) store.dropSession(who.parent.hash);
+      return send(res, 200, { ok: true }, { 'Set-Cookie': cookie('parent', '', 0) });
+    }
+    if (url.pathname === '/api/device') {
+      if (!who.parent) return send(res, 401, { error: '로그인이 필요해요.' });
+      store.dropSession(who.parent.hash);
+      if (who.kid) store.dropSession(who.kid.hash);
+      return send(res, 200, { ok: true }, { 'Set-Cookie': [open('kid', KID_MS), cookie('parent', '', 0)] });
+    }
+    if (url.pathname === '/api/action') {
+      if (!who.parent && !who.kid) return send(res, 401, { error: '로그인이 필요해요.' });
+      const action = body.action || {};
+      let parent = !!who.parent;
+      if (!parent && action.type === 'confirm') {
+        if (!pinLimit.take('pin')) return send(res, 429, { error: 'PIN을 여러 번 틀렸어요. 5분 뒤에 다시 해 주세요.' });
+        const secrets = store.get('secrets');
+        if (!await A.verify(body.pin, secrets && secrets.pin)) return send(res, 403, { error: 'PIN이 맞지 않아요.' });
+        pinLimit.clear('pin'); parent = true;
+      }
+      // 여기부터 저장까지는 동기 코드라 요청끼리 섞이지 않는다.
+      const next = G.apply(store.state(), action, { now: new Date(clock()), parent });
+      store.set('state', next);
+      return send(res, 200, payload(who, next));
+    }
+    return send(res, 404, { error: '없는 주소예요.' });
+  }
+
+  function serveStatic(req, res, url) {
+    const f = files.get(url.pathname);
+    if (!f || (req.method !== 'GET' && req.method !== 'HEAD')) { res.writeHead(404, HEADERS); return res.end(); }
+    const headers = { ...HEADERS, 'Content-Type': f.type, 'Cache-Control': 'no-cache', ETag: f.etag };
+    if (req.headers['if-none-match'] === f.etag) { res.writeHead(304, headers); return res.end(); }
+    res.writeHead(200, headers);
+    return res.end(req.method === 'HEAD' ? undefined : f.body);
+  }
+
+  return http.createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url, 'http://localhost');
+      if (url.pathname.startsWith('/api/')) await api(req, res, url); else serveStatic(req, res, url);
+    } catch (e) {
+      if (res.headersSent) return res.end();
+      if (e instanceof G.GameError) return send(res, e.status, { error: e.message });
+      if (e.code === 'ERR_INVALID_URL') return send(res, 400, { error: '잘못된 요청이에요.' });
+      console.error(e);
+      send(res, 500, { error: '서버에 문제가 생겼어요.' });
+    }
+  });
+}
+module.exports = { createApp };

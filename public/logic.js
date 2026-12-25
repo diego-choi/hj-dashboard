@@ -28,38 +28,11 @@
         { id: 't3', title: '아침 먹기', poke: 143, emoji: '🍚', days: weekdays.slice(), date: null },
         { id: 't4', title: '가방 챙기기', poke: 4, emoji: '🎒', days: weekdays.slice(), date: null }
       ],
-      settings: { depart: '08:50', place: '학교', city: '' },
-      checks: { date: '', ids: [] }
+      settings: { depart: '08:50', place: '학교', city: '' }
     };
   }
 
   function isTime(s) { return typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s); }
-
-  // 저장된 값이 일부 깨져 있어도 화면이 뜨도록 정리한다.
-  function normalize(raw) {
-    var base = defaults();
-    if (!raw || typeof raw !== 'object' || !Array.isArray(raw.tasks)) return base;
-    var s = raw.settings || {};
-    var c = raw.checks || {};
-    return {
-      version: 2,
-      tasks: raw.tasks.filter(function (t) {
-        return t && t.id && typeof t.title === 'string' && (t.date || Array.isArray(t.days));
-      }).map(function (t) {
-        return {
-          id: String(t.id), title: t.title, poke: +t.poke || 25, emoji: t.emoji || '⭐️',
-          days: t.date ? [] : t.days, date: t.date || null
-        };
-      }),
-      settings: {
-        depart: isTime(s.depart) ? s.depart : base.settings.depart,
-        // 1판의 기본값이 유치원이었으므로 한 번만 학교로 바꾼다. 이후 직접 고른 값은 유지한다.
-        place: (raw.version === 2 && s.place) || base.settings.place,
-        city: s.city || ''
-      },
-      checks: { date: c.date || '', ids: Array.isArray(c.ids) ? c.ids : [] }
-    };
-  }
 
   function tasksFor(state, now) {
     var key = dateKey(now), day = now.getDay();
@@ -68,28 +41,9 @@
     });
   }
 
-  // 날짜가 바뀌면 체크를 비우고 지난 하루짜리 할 일을 지운다. 바뀐 것이 있으면 true.
-  function rollOver(state, now) {
-    var key = dateKey(now), changed = false;
-    if (state.checks.date !== key) {
-      state.checks = { date: key, ids: [] };
-      changed = true;
-    }
-    var kept = state.tasks.filter(function (t) { return !t.date || t.date >= key; });
-    if (kept.length !== state.tasks.length) { state.tasks = kept; changed = true; }
-    return changed;
-  }
-
-  function toggle(state, id) {
-    var i = state.checks.ids.indexOf(id);
-    if (i === -1) state.checks.ids.push(id);
-    else state.checks.ids.splice(i, 1);
-    return i === -1;
-  }
-
   function progress(state, now) {
-    var list = tasksFor(state, now);
-    var done = list.filter(function (t) { return state.checks.ids.indexOf(t.id) !== -1; }).length;
+    var list = tasksFor(state, now), ids = state.checks[dateKey(now)] || [];
+    var done = list.filter(function (t) { return ids.indexOf(t.id) !== -1; }).length;
     return { total: list.length, done: done, left: list.length - done };
   }
 
@@ -161,7 +115,7 @@
 
   return {
     DAY_NAMES: DAY_NAMES, pad: pad, dateKey: dateKey, addDays: addDays, defaults: defaults,
-    normalize: normalize, isTime: isTime, tasksFor: tasksFor, rollOver: rollOver, toggle: toggle,
+    isTime: isTime, tasksFor: tasksFor,
     progress: progress, minutesLeft: minutesLeft, duration: duration, timeLabel: timeLabel,
     whenLabel: whenLabel, season: season, dust: dust, weatherIcon: weatherIcon, outfit: outfit
   };

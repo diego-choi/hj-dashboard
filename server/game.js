@@ -1,0 +1,187 @@
+'use strict';
+/* 놀이 규칙. 모든 상태 변경은 apply()를 거친다. 입출력이나 시계를 직접 쓰지 않는다. */
+const L = require('../public/logic.js');
+const Dex = require('../public/dex.js');
+
+const KEEP_DAYS = 7;
+const MAX_TASKS = 30;
+const TOTAL = Dex.all.length;
+
+class GameError extends Error {
+  constructor(message, status = 400) { super(message); this.status = status; }
+}
+const fail = (message, status) => { throw new GameError(message, status); };
+
+const create = () => Object.assign(L.defaults(), { rev: 1, checks: {}, days: {}, balls: [], owned: {}, partner: 0 });
+const parseDay = (key) => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d, 12); };
+const isDay = (key) => typeof key === 'string' && /^\d{4}-\d\d-\d\d$/.test(key) && L.dateKey(parseDay(key)) === key;
+const inWindow = (key, now) => isDay(key) && key <= L.dateKey(now) && key >= L.dateKey(L.addDays(now, -KEEP_DAYS));
+const confirmedCount = (s) => Object.values(s.days).filter((v) => v === 'confirmed').length;
+
+function recompute(s, key) {
+  if (s.days[key] === 'confirmed') return;
+  const list = L.tasksFor(s, parseDay(key));
+  const checked = s.checks[key] || [];
+  if (list.length && list.every((t) => checked.includes(t.id))) s.days[key] = 'pending';
+  else delete s.days[key];
+}
+
+function confirmDay(s, key) {
+  s.days[key] = 'confirmed';
+  // 이미 가진 볼로 도감이 완성되면 쓸 곳 없는 볼은 더 주지 않는다.
+  if (Object.keys(s.owned).length + s.balls.length >= TOTAL) return;
+  const n = confirmedCount(s);
+  s.balls.push({ type: n % 25 === 0 ? 'master' : n % 5 === 0 ? 'super' : 'normal', date: key });
+}
+
+/* 다음 볼로 만날 수 있는 무리. 비었으면 다음 무리로 넘어간다. */
+function meetPool(s, type) {
+  const left = (rank) => Dex.base(rank).filter((id) => !s.owned[id]);
+  const order = { master: [2, 1, 0], super: [1, 0], normal: [0, 1] }[type];
+  for (const rank of order) if (left(rank).length) return left(rank);
+  return Dex.evolutions(s.owned).length ? [] : left(2);
+}
+
+function draw(pool, count, rand) {
+  const rest = pool.slice(), out = [];
+  while (rest.length && out.length < count) out.push(rest.splice(Math.floor(rand() * rest.length), 1)[0]);
+  return out;
+}
+
+function cleanTask(input, now) {
+  const t = input || {};
+  const title = typeof t.title === 'string' ? t.title.trim() : '';
+  if (!title || title.length > 14) fail('할 일을 1~14자로 적어 주세요.');
+  if (!Dex.get(t.poke)) fail('포켓몬을 골라 주세요.');
+  if (typeof t.emoji !== 'string' || !t.emoji || t.emoji.length > 8) fail('작은 그림을 골라 주세요.');
+  if (t.date) {
+    if (!isDay(t.date) || t.date < L.dateKey(now)) fail('오늘이나 그 이후 날짜를 골라 주세요.');
+    return { title, poke: t.poke, emoji: t.emoji, days: [], date: t.date };
+  }
+  const days = Array.isArray(t.days) ? [0, 1, 2, 3, 4, 5, 6].filter((d) => t.days.includes(d)) : [];
+  if (!days.length) fail('요일을 하나 이상 골라 주세요.');
+  return { title, poke: t.poke, emoji: t.emoji, days, date: null };
+}
+
+function useBall(s) {
+  if (!Object.keys(s.owned).length) fail('첫 파트너를 먼저 골라 주세요.', 409);
+  if (!s.balls.length) fail('쓸 수 있는 볼이 없어요.', 409);
+  return s.balls[0];
+}
+
+const ACTIONS = {
+  // 오프라인 대기열이 막히지 않도록, 지난 할 일이나 오래된 날짜의 체크는 오류 없이 무시한다.
+  check(s, a, ctx) {
+    if (!inWindow(a.date, ctx.now) || !L.tasksFor(s, parseDay(a.date)).some((t) => t.id === a.id)) return;
+    const ids = (s.checks[a.date] || []).filter((id) => id !== a.id);
+    if (a.on === true) ids.push(a.id);
+    s.checks[a.date] = ids;
+    recompute(s, a.date);
+  },
+  starter(s, a, ctx) {
+    if (Object.keys(s.owned).length) fail('이미 파트너가 있어요.', 409);
+    if (!Dex.STARTERS.includes(a.id)) fail('고를 수 없는 포켓몬이에요.');
+    s.owned[a.id] = L.dateKey(ctx.now); s.partner = a.id;
+  },
+  meet(s, a, ctx) {
+    const ball = useBall(s);
+    if (ball.offer) return; // 다시 불러와도 후보를 바꾸지 않는다.
+    const pool = meetPool(s, ball.type);
+    if (!pool.length) fail('새로 만날 포켓몬이 없어요. 진화시켜 주세요.', 409);
+    ball.offer = draw(pool, 3, ctx.rand);
+  },
+  pick(s, a, ctx) {
+    const ball = useBall(s);
+    if (!ball.offer || !ball.offer.includes(a.id)) fail('만날 수 없는 포켓몬이에요.', 409);
+    s.balls.shift(); s.owned[a.id] = L.dateKey(ctx.now);
+  },
+  evolve(s, a, ctx) {
+    useBall(s);
+    if (!Dex.evolutions(s.owned).some((e) => e.from === a.from && e.to === a.to)) fail('진화할 수 없어요.', 409);
+    s.balls.shift(); s.owned[a.to] = L.dateKey(ctx.now);
+    if (s.partner === a.from) s.partner = a.to;
+  },
+  partner(s, a) {
+    if (!Object.prototype.hasOwnProperty.call(s.owned, a.id)) fail('아직 만나지 못한 포켓몬이에요.');
+    s.partner = Number(a.id);
+  }
+};
+
+const PARENT_ACTIONS = {
+  confirm(s, a) {
+    if (!isDay(a.date) || s.days[a.date] !== 'pending') fail('확인할 준비가 되지 않은 날이에요.', 409);
+    confirmDay(s, a.date);
+  },
+  // 체크를 깜빡한 날을 완료로 바꾸고 바로 볼을 준다.
+  grant(s, a, ctx) {
+    if (!inWindow(a.date, ctx.now) || s.days[a.date] === 'confirmed') fail('이미 확인했거나 바꿀 수 없는 날이에요.', 409);
+    const list = L.tasksFor(s, parseDay(a.date));
+    if (!list.length) fail('할 일이 없던 날이에요.', 409);
+    s.checks[a.date] = list.map((t) => t.id);
+    confirmDay(s, a.date);
+  },
+  saveTask(s, a, ctx) {
+    const task = cleanTask(a.task, ctx.now);
+    const i = s.tasks.findIndex((t) => t.id === a.task.id);
+    if (i === -1) {
+      if (s.tasks.length >= MAX_TASKS) fail('할 일은 30개까지 넣을 수 있어요.');
+      s.seq = (s.seq || 0) + 1;
+      s.tasks.push({ id: 'n' + s.seq, ...task });
+    } else s.tasks[i] = { id: s.tasks[i].id, ...task };
+    recompute(s, L.dateKey(ctx.now));
+  },
+  deleteTask(s, a, ctx) {
+    s.tasks = s.tasks.filter((t) => t.id !== a.id);
+    recompute(s, L.dateKey(ctx.now));
+  },
+  moveTask(s, a) {
+    const i = s.tasks.findIndex((t) => t.id === a.id), j = i + (a.dir === 'up' ? -1 : 1);
+    if (i === -1 || !s.tasks[j]) return;
+    [s.tasks[i], s.tasks[j]] = [s.tasks[j], s.tasks[i]];
+  },
+  settings(s, a) {
+    const v = a.value || {};
+    if (!L.isTime(v.depart)) fail('출발 시각을 확인해 주세요.');
+    if (!['학교', '학원', '유치원', '어린이집'].includes(v.place)) fail('가는 곳을 확인해 주세요.');
+    if (typeof v.city !== 'string' || v.city.length > 10) fail('날씨 지역을 확인해 주세요.');
+    s.settings = { depart: v.depart, place: v.place, city: v.city };
+  }
+};
+
+function apply(state, action, { now, parent = false, rand = Math.random }) {
+  const type = action && typeof action.type === 'string' ? action.type : '';
+  const own = (o) => Object.prototype.hasOwnProperty.call(o, type);
+  if (!own(ACTIONS) && !own(PARENT_ACTIONS)) fail('알 수 없는 요청이에요.');
+  if (own(PARENT_ACTIONS) && !parent) fail('부모님만 할 수 있어요.', 403);
+  const s = structuredClone(state);
+  (ACTIONS[type] || PARENT_ACTIONS[type])(s, action, { now, rand });
+  const oldest = L.dateKey(L.addDays(now, -KEEP_DAYS));
+  for (const key of Object.keys(s.checks)) if (key < oldest) delete s.checks[key];
+  s.tasks = s.tasks.filter((t) => !t.date || t.date >= oldest);
+  s.rev = state.rev + 1;
+  return s;
+}
+
+/* 화면에 보낼 내용 */
+function view(s, now) {
+  const recent = [];
+  for (let i = 0; i <= KEEP_DAYS; i++) {
+    const key = L.dateKey(L.addDays(now, -i));
+    if (L.tasksFor(s, parseDay(key)).length || s.days[key]) recent.push({ date: key, status: s.days[key] || 'open' });
+  }
+  return {
+    rev: s.rev, today: L.dateKey(now), tasks: s.tasks, settings: s.settings, checks: s.checks,
+    pending: Object.keys(s.days).filter((k) => s.days[k] === 'pending').sort(), recent,
+    confirmed: confirmedCount(s), balls: s.balls, owned: s.owned, partner: s.partner,
+    canMeet: s.balls.length ? meetPool(s, s.balls[0].type).length > 0 : false
+  };
+}
+
+/* 백업 파일이 이 앱의 상태인지 확인한다. */
+function isState(s) {
+  return !!s && Array.isArray(s.tasks) && Array.isArray(s.balls) && Number.isInteger(s.rev) &&
+    [s.settings, s.checks, s.days, s.owned].every((x) => x && typeof x === 'object' && !Array.isArray(x)) &&
+    Object.keys(s.owned).every((id) => Dex.get(id));
+}
+
+module.exports = { create, apply, view, isState, GameError, TOTAL };

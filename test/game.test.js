@@ -1,0 +1,89 @@
+'use strict';
+const test = require('node:test'), assert = require('node:assert');
+const G = require('../server/game.js'), L = require('../public/logic.js'), Dex = require('../public/dex.js');
+const MON = new Date(2026, 11, 28, 8, 9), day = (n) => new Date(2026, 11, 28 + n, 8, 0);
+const run = (s, a, now = MON, parent = true, rand) => G.apply(s, a, { now, parent, rand });
+const checkAll = (s, now = MON, at = now) => L.tasksFor(s, now).reduce((x, t) => run(x, { type: 'check', date: L.dateKey(now), id: t.id, on: true }, at), s);
+const everyDay = () => { let s = G.create(); s.tasks.forEach((t) => { t.days = [0, 1, 2, 3, 4, 5, 6]; }); return s; };
+
+test('도감은 만남 79마리와 진화 72마리', () => {
+  assert.equal(Dex.all.length, 151);
+  assert.equal(Dex.base(0).length + Dex.base(1).length + Dex.base(2).length, 79);
+  assert.deepEqual(Dex.base(2), [144, 145, 146, 150, 151]); assert.equal(Dex.base(1).length, 27);
+});
+test('모두 체크해야 확인 대기가 되고, 풀면 취소된다', () => {
+  let s = checkAll(G.create());
+  assert.deepEqual(G.view(s, MON).pending, ['2026-12-28']); assert.equal(s.balls.length, 0);
+  s = run(s, { type: 'check', date: '2026-12-28', id: 't1', on: false });
+  assert.deepEqual(G.view(s, MON).pending, []);
+  assert.throws(() => run(s, { type: 'confirm', date: '2026-12-28' }), /준비/);
+});
+test('아이는 확인할 수 없고, 확인은 하루 한 번만 볼을 준다', () => {
+  let s = checkAll(G.create());
+  assert.throws(() => run(s, { type: 'confirm', date: '2026-12-28' }, MON, false), (e) => e.status === 403);
+  s = run(s, { type: 'confirm', date: '2026-12-28' });
+  assert.equal(s.balls.length, 1);
+  assert.throws(() => run(s, { type: 'confirm', date: '2026-12-28' }));
+  s = run(s, { type: 'check', date: '2026-12-28', id: 't1', on: false }); s = checkAll(s);
+  assert.equal(G.view(s, MON).pending.length, 0); assert.equal(s.balls.length, 1);
+});
+test('밀린 날은 나중에 확인하고, 깜빡한 날은 완료로 바꾼다', () => {
+  let s = checkAll(G.create());
+  s = run(s, { type: 'confirm', date: '2026-12-28' }, day(20));
+  s = run(s, { type: 'grant', date: '2026-12-29' }, day(3));
+  assert.equal(s.balls.length, 2);
+  assert.throws(() => run(s, { type: 'grant', date: '2026-12-29' }, day(3)));
+  assert.throws(() => run(s, { type: 'grant', date: '2027-01-02' }, day(6)), /없던/);
+  assert.throws(() => run(s, { type: 'grant', date: '2027-01-05' }, day(3)));
+});
+test('자정을 넘겨 도착한 체크는 전날 기록으로 들어간다', () => {
+  const s = checkAll(G.create(), MON, day(1));
+  assert.deepEqual(G.view(s, day(1)).pending, ['2026-12-28']);
+});
+test('오래되거나 없는 할 일의 체크는 조용히 무시한다', () => {
+  const s = G.create();
+  for (const a of [{ date: '2026-12-01', id: 't1' }, { date: '2026-12-29', id: 't1' }, { date: '2026-12-28', id: 'zz' }, { date: 'x', id: 't1' }]) assert.deepEqual(run(s, { type: 'check', on: true, ...a }).checks, {});
+});
+test('만남 후보는 다시 불러도 그대로이고 한 볼로 한 마리만 얻는다', () => {
+  let s = run(run(checkAll(G.create()), { type: 'confirm', date: '2026-12-28' }), { type: 'starter', id: 25 });
+  assert.throws(() => run(s, { type: 'starter', id: 4 }));
+  s = run(s, { type: 'meet' }); const offer = s.balls[0].offer;
+  assert.equal(new Set(offer).size, 3);
+  assert.deepEqual(run(s, { type: 'meet' }).balls[0].offer, offer);
+  assert.throws(() => run(s, { type: 'pick', id: 150 }));
+  s = run(s, { type: 'pick', id: offer[0] });
+  assert.equal(Object.keys(s.owned).length, 2);
+  assert.throws(() => run(s, { type: 'pick', id: offer[1] }));
+});
+test('진화하면 이전 모습도 남고 파트너가 바뀐다', () => {
+  let s = run(run(checkAll(G.create()), { type: 'confirm', date: '2026-12-28' }), { type: 'starter', id: 4 });
+  assert.throws(() => run(s, { type: 'evolve', from: 4, to: 6 }));
+  s = run(s, { type: 'evolve', from: 4, to: 5 });
+  assert.ok(s.owned[4] && s.owned[5]); assert.equal(s.partner, 5);
+  assert.throws(() => run(s, { type: 'evolve', from: 5, to: 6 }), /볼이 없/);
+});
+test('5일째 슈퍼볼, 25일째 마스터볼, 어떻게 골라도 150일에 완성', () => {
+  for (const evoPref of [0, 0.5, 1]) {
+    let s = run(everyDay(), { type: 'starter', id: 1 }), n = 0; const types = [];
+    while (Object.keys(s.owned).length < 151) {
+      const now = day(n++); assert.ok(n <= 150);
+      s = run(checkAll(s, now), { type: 'confirm', date: L.dateKey(now) }, now); types.push(s.balls[0].type);
+      const evo = Dex.evolutions(s.owned);
+      if (evo.length && (!G.view(s, now).canMeet || Math.random() < evoPref)) s = run(s, { type: 'evolve', ...evo[0] }, now);
+      else { s = run(s, { type: 'meet' }, now); s = run(s, { type: 'pick', id: s.balls[0].offer[0] }, now); }
+    }
+    assert.equal(n, 150); assert.equal(types[4], 'super'); assert.equal(types[24], 'master');
+    const now = day(n); s = run(checkAll(s, now), { type: 'confirm', date: L.dateKey(now) }, now);
+    assert.equal(s.balls.length, 0);
+  }
+});
+test('할 일 입력을 검사하고 오늘 상태를 다시 계산한다', () => {
+  let s = checkAll(G.create()); const ok = { title: ' 물통 ', poke: 7, emoji: '💧', days: [1, 1, 9], date: null };
+  s = run(s, { type: 'saveTask', task: ok });
+  assert.deepEqual(s.tasks[4], { id: 'n1', title: '물통', poke: 7, emoji: '💧', days: [1], date: null });
+  assert.equal(G.view(s, MON).pending.length, 0);
+  assert.equal(G.view(run(s, { type: 'deleteTask', id: 'n1' }), MON).pending.length, 1);
+  for (const bad of [{ title: '' }, { title: 'a'.repeat(15) }, { poke: 999 }, { days: [] }, { date: '2026-12-27' }, { date: '2026-02-31' }, { emoji: '' }]) assert.throws(() => run(s, { type: 'saveTask', task: { ...ok, ...bad } }));
+  for (const type of ['', 'constructor', '__proto__', 'toString']) assert.throws(() => run(s, { type }), /알 수 없는/);
+  assert.throws(() => run(run(s, { type: 'starter', id: 1 }), { type: 'partner', id: 'constructor' }));
+});
