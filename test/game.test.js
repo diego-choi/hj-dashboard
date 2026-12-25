@@ -6,10 +6,15 @@ const run = (s, a, now = MON, parent = true, rand) => G.apply(s, a, { now, paren
 const checkAll = (s, now = MON, at = now) => L.tasksFor(s, now).reduce((x, t) => run(x, { type: 'check', date: L.dateKey(now), id: t.id, on: true }, at), s);
 const everyDay = () => { let s = G.create(); s.tasks.forEach((t) => { t.days = [0, 1, 2, 3, 4, 5, 6]; }); return s; };
 
-test('도감은 만남 79마리와 진화 72마리', () => {
-  assert.equal(Dex.all.length, 151);
-  assert.equal(Dex.base(0).length + Dex.base(1).length + Dex.base(2).length, 79);
-  assert.deepEqual(Dex.base(2), [144, 145, 146, 150, 151]); assert.equal(Dex.base(1).length, 27);
+test('도감은 1,025종과 특별한 모습 268개', () => {
+  assert.equal(Dex.all.length, 1025); assert.ok(Dex.all.every((p, i) => p.id === i + 1)); assert.equal(Dex.forms.length, 268);
+  assert.equal(Dex.regions.reduce((n, r) => n + r.list.length, 0), 1025);
+  assert.ok([...Dex.all, ...Dex.forms].every((p) => p.name && (p.kind ? Dex.get(p.base) : !p.from || Dex.get(p.from))));
+  // 관동은 예전 도감과 같아야 이미 모은 기록과 값이 이어진다.
+  assert.equal(Dex.base(0, 1).length + Dex.base(1, 1).length + Dex.base(2, 1).length, 79);
+  assert.deepEqual(Dex.base(2, 1), [144, 145, 146, 150, 151]); assert.equal(Dex.base(1, 1).length, 27); assert.equal(Dex.get(25).from, 0);
+  for (const r of Dex.regions) for (const rank of [0, 1, 2]) assert.ok(Dex.base(rank, r.id).length > 3, r.name + rank);
+  assert.equal(Dex.evolutions({ 133: 1 }).length, 8); assert.deepEqual(Dex.evolutions({ 172: 1 }), [{ from: 172, to: 25 }]);
 });
 test('모두 체크해야 확인 대기가 되고, 풀면 취소된다', () => {
   let s = checkAll(G.create());
@@ -75,12 +80,12 @@ test('이브이는 다시 키워 세 갈래로 모두 진화한다', () => {
   for (const to of [134, 135, 136]) { s = run(run(s, { type: 'partner', id: 133 }), { type: 'feed', amount: 100, had: s.exp }); s = run(s, { type: 'evolve', to }); }
   assert.equal(s.exp, 0); assert.equal(Object.keys(s.owned).length, 5);
 });
-test('어떻게 써도 170일 안팎에 완성되고, 날마다 할 일이 있다', () => {
+test('관동 도감은 어떻게 써도 170일 안팎에 완성되고, 날마다 할 일이 있다', () => {
   for (const mode of ['meet', 'evolve', 'mix']) for (const id of Dex.STARTERS) {
     let s = run(everyDay(), { type: 'starter', id }), n = 0;
     const spend = (now) => {
       for (;;) {
-        const v = G.view(s, now), evo = Dex.evolutions(s.owned), ball = ['normal', 'super', 'master'].find((b) => v.stock[b]);
+        const v = G.view(s, now), evo = Dex.evolutions(s.owned).filter((e) => e.to <= 151), ball = ['normal', 'super', 'master'].find((b) => v.stock[b]);
         if (!evo.length && !ball) return;
         const grow = evo.length && (!ball || mode === 'evolve' || (mode === 'mix' && n % 2));
         if (grow) {
@@ -233,4 +238,32 @@ test('도장은 확인한 날에만 찍히고, 오래된 도장과 쉬는 날도
   // 지난 쉬는 날은 20개 제한에 들어가지 않는다.
   for (let i = 0; i < 20; i++) s = run(s, { type: 'addOff', from: L.dateKey(day(100 + i)), to: L.dateKey(day(100 + i)) }, day(90));
   assert.throws(() => run(s, { type: 'addOff', from: L.dateKey(day(130)), to: L.dateKey(day(130)) }, day(90)), /20개/);
+});
+test('볼을 살 때 지방을 고르고, 가끔 특별한 모습이 섞인다', () => {
+  const buy = (s, ball, region, rand = () => 0.5) => run(s, { type: 'buy', ball, region }, MON, false, rand), s = rich(4, 1000);
+  for (const r of Dex.regions) assert.ok(buy(s, 'normal', r.id).balls[0].offer.every((id) => Dex.get(id).region === r.id && Dex.get(id).rank === 0));
+  for (const bad of [0, 10, '1', null, 1.5]) assert.throws(() => buy(s, 'normal', bad), /지방/);
+  // 5% 행운: 후보 하나만 특별한 모습이 된다.
+  const luck = buy(s, 'super', 3, () => 0.01).balls[0].offer; assert.equal(luck.length, 3); assert.equal(luck.filter((id) => Dex.get(id).kind).length, 1);
+  assert.ok(buy(s, 'super', 3, () => 0.05).balls[0].offer.every((id) => !Dex.get(id).kind));
+  let n = 0, seed = 1; const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (let i = 0; i < 2000; i++) n += buy(s, 'normal', 1, rand).balls[0].offer.some((id) => Dex.get(id).kind); assert.ok(n > 60 && n < 140, n + '번');
+});
+test('하이퍼볼은 다른 모습, 메가볼은 가진 포켓몬의 메가진화만 준다', () => {
+  let s = rich(4, 2000);
+  assert.ok(run(s, { type: 'buy', ball: 'hyper' }).balls[0].offer.every((id) => ['region', 'form'].includes(Dex.get(id).kind)));
+  assert.throws(() => run(s, { type: 'buy', ball: 'mega' }), (e) => e.status === 409 && /먼저 키워/.test(e.message));
+  s.owned[6] = 'x'; s.grow[6] = 0; s = run(s, { type: 'buy', ball: 'mega' }); assert.equal(s.exp, 1200);
+  assert.deepEqual(s.balls[0].offer.map((id) => Dex.get(id).name).sort(), ['거다이맥스 리자몽', '메가리자몽X', '메가리자몽Y']);
+  s = run(s, { type: 'pick', id: 10034 }); s = run(s, { type: 'partner', id: 10034 }); s = run(s, { type: 'feed', amount: 100, had: 1200 });
+  assert.equal(s.grow[10034], 100); assert.throws(() => run(s, { type: 'evolve', to: 5 })); assert.ok(G.isState(s));
+});
+test('모든 포켓몬과 특별한 모습을 끝까지 모을 수 있다', () => {
+  const owned = { 1: 'x' }; let more = true;
+  while (more) {
+    more = false;
+    for (const e of Dex.evolutions(owned)) { owned[e.to] = 'x'; more = true; }
+    for (const ball of ['normal', 'super', 'master', 'hyper', 'mega']) for (const id of Dex.pool(owned, ball)) { owned[id] = 'x'; more = true; }
+  }
+  assert.equal(Object.keys(owned).length, 1293);
 });

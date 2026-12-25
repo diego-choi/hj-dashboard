@@ -34,9 +34,10 @@
   root.Art = {
     EMOJI: ['🧼', '👕', '🍚', '🎒', '🚽', '💇', '👟', '🧥', '💧', '📚', '⚽️', '☔️', '💊', '😷', '🎨', '⭐️'],
     clock: clock,
-    ball: function (type) { return BASE.replace('pokemon/', 'items/') + { normal: 'poke', super: 'great', master: 'master' }[type] + '-ball.png'; },
+    ball: function (type) { return BASE.replace('pokemon/', 'items/') + { normal: 'poke', super: 'great', master: 'master', hyper: 'ultra', mega: 'cherish' }[type] + '-ball.png'; },
     big: function (id) { return BASE + 'other/official-artwork/' + id + '.png'; },
     small: function (id) { return BASE + id + '.png'; },
-    moving: function (id) { return BASE + 'versions/generation-v/black-white/animated/' + id + '.gif'; }
+    // 제르네아스(716)만 움직이는 그림이 없다.
+    moving: function (id) { return id === 716 ? BASE + id + '.png' : BASE + 'versions/generation-v/black-white/animated/' + id + '.gif'; }
   };
 })(this);

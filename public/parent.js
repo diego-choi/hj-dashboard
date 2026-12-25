@@ -47,7 +47,7 @@
       }).join('') + '</details>';
     }
     if (!s.settings.spot) html += '<div class="row wait"><span>아이 화면에 보여 줄 <b>동네 날씨</b>를 정해 주세요</span><button type="button" id="goSpot">정하기</button></div>';
-    html += '<p class="hint">도감 ' + Object.keys(s.owned).length + ' / ' + Dex.all.length + ' · 모은 EXP ' + (s.exp || 0) + ' · 확인한 날 ' + s.confirmed + '일</p>';
+    html += '<p class="hint">도감 ' + Dex.all.filter(function (p) { return s.owned[p.id]; }).length + ' / ' + Dex.all.length + ' · 특별한 모습 ' + Dex.forms.filter(function (p) { return s.owned[p.id]; }).length + ' / ' + Dex.forms.length + ' · 모은 EXP ' + (s.exp || 0) + ' · 확인한 날 ' + s.confirmed + '일</p>';
     $('today').innerHTML = html;
     var tomorrow = L.dateKey(L.addDays(now, 1));
     Array.prototype.forEach.call(document.querySelectorAll('[data-scope]'), function (b) { var on = (b.getAttribute('data-scope') === 'all') === offAll; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on); });

@@ -2,8 +2,8 @@
 (function (root) {
   'use strict';
   var L = root.Logic, A = root.Art, Dex = root.Dex, Net = root.Net, UI = root.UI, $ = UI.$, img = UI.img, josa = UI.josa;
-  var BALL = { normal: '몬스터볼', super: '슈퍼볼', master: '마스터볼' }, PAGE = 40;
-  var busy = false, page = 0, mine = false, timer = null;
+  var BALL = { normal: '몬스터볼', super: '슈퍼볼', master: '마스터볼', hyper: '하이퍼볼', mega: '메가볼' }, PAGE = 40;
+  var busy = false, page = 0, tab = 1, timer = null;
 
   function name(id) { return Dex.get(id).name; }
   function grown(id) { return (Net.state().grow || {})[id] || 0; }
@@ -34,12 +34,23 @@
       button('shop', '<span class="big">🛒</span><b>볼 상점</b><small>새 포켓몬 만나기</small>') +
       button('grow', '<span class="big">🍎</span><b>파트너 키우기</b><small>' + (ready() ? '✨ 진화할 수 있어요!' : name(s.partner) + ' Lv. ' + L.levelOf(grown(s.partner))) + '</small>') + '</div>' + button('close', '나중에 하기'));
   }
+  function special(id) { return !!Dex.get(id).kind; }
   function shop() {
-    var stock = Net.state().stock || {}, info = { normal: '보통 포켓몬', super: '희귀한 포켓몬', master: '전설의 포켓몬' };
-    show('<h2>🛒 볼 상점</h2>' + purse() + '<div class="ways three">' + ['normal', 'super', 'master'].map(function (t) {
-      var price = L.GAME.PRICE[t], none = !stock[t], lack = price - exp();
-      return button('buy', img(A.ball(t), '⚪️') + '<b>' + BALL[t] + '</b><em>' + price + ' EXP</em><small>' + (none ? '모두 만났어요!' : lack > 0 ? lack + ' 더 모으면 살 수 있어요' : info[t] + '을 만나요') + '</small>', '', ' data-ball="' + t + '"' + (none || lack > 0 ? ' disabled' : ''));
+    var info = { normal: '보통 포켓몬', super: '희귀한 포켓몬', master: '전설의 포켓몬', hyper: '리전폼과 다른 모습', mega: '메가진화·거다이맥스' };
+    show('<h2>🛒 볼 상점</h2>' + purse() + '<div class="ways balls">' + ['normal', 'super', 'hyper', 'master', 'mega'].map(function (t) {
+      var price = L.GAME.PRICE[t], none = !Dex.pool(owned(), t).length, lack = price - exp();
+      var why = none ? (t === 'mega' ? '메가진화할 포켓몬을 먼저 키워요' : '모두 만났어요!') : lack > 0 ? info[t] + '<br>' + lack + ' 더 모아요' : info[t];
+      return button(Dex.roams(t) ? 'where' : 'buy', img(A.ball(t), '⚪️') + '<b>' + BALL[t] + '</b><em>' + price + ' EXP</em><small>' + why + '</small>', '', ' data-ball="' + t + '"' + (none || lack > 0 ? ' disabled' : ''));
     }).join('') + '</div><div class="line">' + button('grow', '🍎 키우기') + button('close', '닫기', 'primary') + '</div>');
+  }
+  // 어느 지방에서 만날지 고르면 볼을 산다.
+  var asked = 0;
+  function where(ball) {
+    asked = Date.now();
+    show('<h2>' + img(A.ball(ball), '⚪️') + ' 어느 지방으로 갈까?</h2>' + purse() + '<div class="ways places">' + Dex.regions.map(function (r) {
+      var left = Dex.pool(owned(), ball, r.id).length;
+      return button('buy', '<b>' + r.name + '</b><small>' + (left ? '새 친구 ' + left + '마리' : '모두 만났어요!') + '</small>', '', ' data-ball="' + ball + '" data-region="' + r.id + '"' + (left ? '' : ' disabled'));
+    }).join('') + '</div><div class="line">' + button('shop', '◀ 다른 볼') + button('close', '닫기', 'primary') + '</div>');
   }
   function grow(up) {
     var id = Net.state().partner, g = grown(id), goal = need(), left = goal - g, room = L.GAME.MAX - g, html;
@@ -61,19 +72,25 @@
     }).join('') + '</div>');
   }
   function meet() {
-    show('<h2>풀숲에 누가 있을까? 하나를 골라요!</h2><div class="picks shadow">' + Net.state().balls[0].offer.map(function (id, i) {
-      return button('pick', img(A.small(id), '?') + '<b>' + (i + 1) + '번</b>', '', ' data-id="' + id + '" aria-label="' + (i + 1) + '번 그림자"');
+    var offer = Net.state().balls[0].offer, roams = Dex.roams(Net.state().balls[0].type), luck = roams && offer.some(special);
+    show('<h2>' + (luck ? '✨ 앗, 반짝이는 그림자가 있어요!' : roams ? '풀숲에 누가 있을까? 하나를 골라요!' : '특별한 기운이 느껴져요! 하나를 골라요!') + '</h2><div class="picks shadow">' + offer.map(function (id, i) {
+      return button('pick', img(A.small(id), '?') + '<b>' + (luck && special(id) ? '✨ ' : '') + (i + 1) + '번</b>', luck && special(id) ? 'lucky' : '', ' data-id="' + id + '" aria-label="' + (i + 1) + '번 그림자"');
     }).join('') + '</div>');
   }
-  function result(id, text) {
-    var s = Net.state(), n = Object.keys(s.owned).length;
-    show('<div class="reveal">' + img(A.big(id), name(id)) + '</div><h2>' + text + '</h2><p>' + (n === Dex.all.length ? '🏆 151마리를 모두 모았어요! 도감 완성!' : '도감 ' + n + ' / ' + Dex.all.length) + '</p><div class="line">' +
+  function have(list) { var mine = owned(); return list.filter(function (p) { return mine[p.id]; }).length; }
+  function done(list) { return have(list) === list.length; }
+  // fresh: 방금 도감에 새로 들어왔다.
+  function result(id, text, fresh) {
+    var s = Net.state(), p = Dex.get(id), group = p.kind ? null : Dex.regions[p.region - 1], list = group ? group.list : Dex.forms, line;
+    line = (group ? group.name + ' 도감 ' : '특별한 모습 ') + have(list) + ' / ' + list.length;
+    if (fresh && done(list)) line = group && done(Dex.all) ? '🏆 ' + Dex.all.length.toLocaleString() + '마리를 모두 모았어요! 포켓몬 마스터!' : '🏆 ' + (group ? group.name + ' 도감' : '특별한 모습을 모두') + ' 완성! 정말 대단해요!';
+    show('<div class="reveal">' + img(A.big(id), name(id)) + '</div><h2>' + text + '</h2><p>' + line + '</p><div class="line">' +
       (s.partner === id ? '' : button('partner', '파트너로 함께하기', '', ' data-id="' + id + '"')) +
       (s.balls.length ? button('start', '볼 또 쓰기 (' + s.balls.length + ')') : '') + button('close', '좋아요!', 'primary') + '</div>');
   }
   function reveal(html, id, text) {
     busy = true; show(html);
-    timer = setTimeout(function () { busy = false; result(id, text); }, 2200);
+    timer = setTimeout(function () { busy = false; result(id, text, true); }, 2200);
   }
 
   $('play').addEventListener('click', function (e) {
@@ -87,7 +104,10 @@
     else if (act === 'shop') shop();
     else if (act === 'grow') grow();
     else if (act === 'mine') { close(); openDex(true); }
-    else if (act === 'buy') send({ type: 'buy', ball: b.getAttribute('data-ball') }, meet);
+    else if (act === 'where') where(b.getAttribute('data-ball'));
+    // 볼을 두 번 톡톡 눌러도 뒤이어 나온 지방까지 눌리지 않게 한다.
+    else if (act === 'buy' && b.hasAttribute('data-region') && Date.now() - asked < 500) return;
+    else if (act === 'buy') send({ type: 'buy', ball: b.getAttribute('data-ball'), region: +b.getAttribute('data-region') || undefined }, meet);
     else if (act === 'feed') feed(+b.getAttribute('data-id'));
     else if (act === 'partner') send({ type: 'partner', id: id }, function () { UI.toast(josa(name(id), '과', '와') + ' 함께해요!'); close(); $('dex').hidden = true; });
     else if (act === 'pick') {
@@ -100,23 +120,30 @@
   });
 
   /* 도감 */
-  // mine이면 내가 가진 포켓몬만 보여 주고 파트너를 고르게 한다.
-  function openDex(onlyMine) { if (Net.state()) { page = 0; mine = !!onlyMine; dexPage(); $('dex').hidden = false; $('dex').scrollTop = 0; } }
+  // tab: 'mine'(내가 가진 포켓몬), 'special'(특별한 모습), 숫자(지방)
+  function openDex(onlyMine) {
+    if (!Net.state()) return;
+    var p = Dex.get(Net.state().partner);
+    page = 0; tab = onlyMine ? 'mine' : p ? p.region || Dex.get(p.base).region : 1;
+    dexPage(); $('dex').hidden = false; $('dex').scrollTop = 0;
+  }
   function dexPage() {
-    var have = owned(), n = Object.keys(have).length, list = mine ? Dex.all.filter(function (p) { return have[p.id]; }) : Dex.all, pages = Math.max(1, Math.ceil(list.length / PAGE)), partner = Net.state().partner;
+    var mine = owned(), n = have(Dex.all), m = have(Dex.forms), partner = Net.state().partner;
+    var list = tab === 'mine' ? Dex.all.concat(Dex.forms).filter(function (p) { return mine[p.id]; }) : tab === 'special' ? Dex.forms : Dex.regions[tab - 1].list, pages = Math.max(1, Math.ceil(list.length / PAGE));
     page = Math.min(page, pages - 1);
-    $('dex').innerHTML = '<div class="bar"><h1>포켓몬 도감 <small>' + n + ' / ' + Dex.all.length + '</small></h1><span><button type="button" data-page="-1"' + (page ? '' : ' disabled') + ' aria-label="이전 쪽">◀</button> <b>' + (page + 1) + ' / ' + pages +
+    function tabButton(key, text, count) { return '<button type="button" data-tab="' + key + '" class="' + (String(tab) === String(key) ? 'on' : '') + '">' + text + (count ? ' <small>' + count + '</small>' : '') + '</button>'; }
+    $('dex').innerHTML = '<div class="bar"><h1>포켓몬 도감 <small>' + n + ' / ' + Dex.all.length.toLocaleString() + (m ? ' · ✨ ' + m : '') + '</small></h1><span><button type="button" data-page="-1"' + (page ? '' : ' disabled') + ' aria-label="이전 쪽">◀</button> <b>' + (page + 1) + ' / ' + pages +
       '</b> <button type="button" data-page="1"' + (page < pages - 1 ? '' : ' disabled') + ' aria-label="다음 쪽">▶</button> <button type="button" class="primary" data-page="0">닫기</button></span></div>' +
-      '<div class="tabs"><button type="button" data-mine="1" class="' + (mine ? 'on' : '') + '">내 포켓몬</button><button type="button" data-mine="0" class="' + (mine ? '' : 'on') + '">전체 도감</button><span>포켓몬을 누르면 파트너로 고를 수 있어요</span></div><div class="grid">' +
+      '<div class="tabs">' + tabButton('mine', '내 포켓몬') + Dex.regions.map(function (r) { return tabButton(r.id, (done(r.list) ? '🏆 ' : '') + r.name, have(r.list) + '/' + r.list.length); }).join('') + tabButton('special', '✨ 특별한 모습', m + '/' + Dex.forms.length) + '</div><div class="grid">' +
       list.slice(page * PAGE, (page + 1) * PAGE).map(function (p) {
-        var got = !!have[p.id], me = p.id === partner;
-        return '<button type="button" data-mon="' + p.id + '" class="' + (got ? 'got' : 'dark') + (me ? ' mine' : '') + '"' + (got ? '' : ' disabled') + '><small>' + p.id + '</small>' + (me ? '<em>파트너</em>' : '') + img(A.small(p.id), got ? '●' : '?') + '<b>' + (got ? p.name : '???') + '</b>' + (got ? '<i>Lv. ' + L.levelOf(grown(p.id)) + '</i>' : '') + '</button>';
+        var got = !!mine[p.id], me = p.id === partner;
+        return '<button type="button" data-mon="' + p.id + '" class="' + (got ? 'got' : 'dark') + (me ? ' mine' : '') + '"' + (got ? '' : ' disabled') + '><small>' + (p.kind ? '✨' : p.id) + '</small>' + (me ? '<em>파트너</em>' : '') + img(A.small(p.id), got ? '●' : '?') + '<b>' + (got ? p.name : '???') + '</b>' + (got ? '<i>Lv. ' + L.levelOf(grown(p.id)) + '</i>' : '') + '</button>';
       }).join('') + '</div>';
   }
   $('dex').addEventListener('click', function (e) {
     var b = e.target.closest('button');
     if (!b) return;
-    if (b.hasAttribute('data-mine')) { mine = b.getAttribute('data-mine') === '1'; page = 0; dexPage(); return; }
+    if (b.hasAttribute('data-tab')) { tab = b.getAttribute('data-tab'); if (+tab) tab = +tab; page = 0; dexPage(); return; }
     if (b.hasAttribute('data-page')) {
       var d = +b.getAttribute('data-page');
       if (!d) { $('dex').hidden = true; return; }

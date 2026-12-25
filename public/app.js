@@ -18,7 +18,7 @@
     var ids = Object.keys(state.owned).concat(Dex.STARTERS);
     if (warmed === ids.join()) return;
     warmed = ids.join();
-    warm([A.moving(state.partner || 25)].concat(ids.map(A.big), Dex.all.map(function (p) { return A.small(p.id); }), ['normal', 'super', 'master'].map(A.ball)));
+    warm([A.moving(state.partner || 25)].concat(ids.map(A.big), ids.map(A.small), ['normal', 'super', 'master', 'hyper', 'mega'].map(A.ball)));
   }
 
   /* 아이 화면 */
@@ -55,7 +55,7 @@
     renderRest(state, now, hhmm);
     keepAwake(Net.state().kidDevice && !document.hidden && L.awakeTime(state, now));
     window.Weather.setSpot(state.settings.spot);
-    $('dexCount').textContent = Object.keys(Net.state().owned).length;
+    $('dexCount').textContent = Object.keys(Net.state().owned).filter(function (id) { return !Dex.get(id).kind; }).length;
     renderTrip(state, now);
     renderPlans(state, now);
     renderWeek(state, now);

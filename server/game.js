@@ -7,7 +7,6 @@ const KEEP_DAYS = 7;
 const MAX_TASKS = 30;
 const MAX_NOTES_A_DAY = 3;
 const MAX_PLANS = 40, MAX_OFFS = 20, MAX_OFF_DAYS = 100;
-const TOTAL = Dex.all.length;
 
 class GameError extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
@@ -19,7 +18,6 @@ const parseDay = (key) => { const [y, m, d] = key.split('-').map(Number); return
 const isDay = (key) => typeof key === 'string' && /^\d{4}-\d\d-\d\d$/.test(key) && L.dateKey(parseDay(key)) === key;
 const inWindow = (key, now) => isDay(key) && key <= L.dateKey(now) && key >= L.dateKey(L.addDays(now, -KEEP_DAYS));
 const confirmedCount = (s) => Object.values(s.days).filter((v) => v === 'confirmed').length;
-const RANK = { normal: 0, super: 1, master: 2 };
 const count = (v) => Number.isInteger(v) && v >= 0;
 
 /* 예전에 저장한 상태에 새 항목을 채운다. */
@@ -61,6 +59,15 @@ function draw(pool, count, rand) {
   const rest = pool.slice(), out = [];
   while (rest.length && out.length < count) out.push(rest.splice(Math.floor(rand() * rest.length), 1)[0]);
   return out;
+}
+
+// 지방을 돌아다니는 볼에서는 가끔 후보 하나가 특별한 모습으로 바뀐다. 꽝은 없다.
+function lucky(s, offer, rand) {
+  const pool = Dex.pool(s.owned, 'hyper').concat(Dex.pool(s.owned, 'mega'));
+  if (!pool.length || rand() >= L.GAME.LUCK) return offer;
+  const at = offer.length < 3 ? offer.length : Math.floor(rand() * 3);
+  offer[at] = draw(pool, 1, rand)[0];
+  return offer;
 }
 
 function cleanEmoji(v) {
@@ -120,12 +127,15 @@ const ACTIONS = {
   // 볼을 사면 바로 만날 후보가 정해진다. 쓰지 않은 볼이 있으면 더 살 수 없어 두 번 눌러도 한 번만 산다.
   buy(s, a, ctx) {
     if (!s.partner) fail('첫 파트너를 먼저 골라 주세요.', 409);
-    if (!Object.prototype.hasOwnProperty.call(RANK, a.ball)) fail('살 수 없는 볼이에요.');
+    if (!Object.prototype.hasOwnProperty.call(L.GAME.PRICE, a.ball)) fail('살 수 없는 볼이에요.');
+    // 지방을 보내지 않는 예전 화면에서는 관동에서만 만난다.
+    const region = Dex.roams(a.ball) ? (a.region === undefined ? 1 : a.region) : 0;
+    if (Dex.roams(a.ball) && !Dex.regions.some((r) => r.id === region)) fail('지방을 골라 주세요.');
     if (s.balls.length) fail('가지고 있는 볼을 먼저 써 주세요.', 409);
-    const pool = unmet(s, RANK[a.ball]);
-    if (!pool.length) fail('이 볼로 만날 포켓몬은 모두 만났어요.', 409);
+    const pool = Dex.pool(s.owned, a.ball, region);
+    if (!pool.length) fail(a.ball === 'mega' ? '메가진화할 수 있는 포켓몬을 먼저 키워 주세요.' : '이 볼로 만날 포켓몬은 모두 만났어요.', 409);
     pay(s, L.GAME.PRICE[a.ball]);
-    s.balls.push({ type: a.ball, date: L.dateKey(ctx.now), offer: draw(pool, 3, ctx.rand) });
+    s.balls.push({ type: a.ball, date: L.dateKey(ctx.now), offer: a.region ? lucky(s, draw(pool, 3, ctx.rand), ctx.rand) : draw(pool, 3, ctx.rand) });
   },
   // had: 누를 때 화면에 보이던 EXP. 두 번 눌러 두 번 쓰는 일을 막는다.
   feed(s, a) {
@@ -311,7 +321,8 @@ function view(state, now) {
     since: s.since || L.dateKey(now), stamps: Object.keys(s.days).filter((k) => s.days[k] === 'confirmed').sort(),
     pending: Object.keys(s.days).filter((k) => s.days[k] === 'pending').sort(), recent,
     confirmed: confirmedCount(s), balls: s.balls, owned: s.owned, partner: s.partner, exp: s.exp, grow: s.grow,
-    stock: { normal: unmet(s, 0).length, super: unmet(s, 1).length, master: unmet(s, 2).length }
+    // 지방을 모르는 예전 화면이 쓰는 관동의 남은 수
+    stock: { normal: Dex.pool(s.owned, 'normal', 1).length, super: Dex.pool(s.owned, 'super', 1).length, master: Dex.pool(s.owned, 'master', 1).length }
   };
 }
 
@@ -323,4 +334,4 @@ function isState(s) {
       (count(s.exp) && !!s.grow && typeof s.grow === 'object' && Object.keys(s.owned).every((id) => count(s.grow[id]))));
 }
 
-module.exports = { create, apply, view, isState, GameError, TOTAL };
+module.exports = { create, apply, view, isState, GameError };
