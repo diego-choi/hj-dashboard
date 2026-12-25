@@ -18,7 +18,7 @@ async function start(file = ':memory:', time = { now: Date.parse('2026-12-28T08:
       const set = r.headers.getSetCookie();
       for (const c of set) { const [k, v] = c.split(';')[0].split('='); if (v) jar[k] = v; else delete jar[k]; }
       const text = await r.text(); let data; try { data = JSON.parse(text); } catch { data = text; }
-      return { status: r.status, data, set, headers: r.headers };
+      return { status: r.status, url: r.url, data, set, headers: r.headers };
     };
     return { jar, get: (u, h) => call('GET', u, null, h), post: (u, b, h) => call('POST', u, b, h), act: (action, pin) => call('POST', '/api/action', { action, pin }) };
   };
@@ -141,5 +141,32 @@ test('부모는 연결된 기기를 보고 해제할 수 있다', async () => {
   assert.equal((await kid.get('/api/state')).status, 200);
   await parent.post('/api/devices/remove', { id: now.id });
   assert.equal((await kid.get('/api/state')).status, 401); assert.equal((await kid.act({ type: 'starter', id: 4 })).status, 401); assert.equal((await parent.get('/api/state')).status, 200);
+  await s.stop();
+});
+test('해제하는 동안 보내던 요청도 막는다', async () => {
+  const s = await start(), { parent, kid } = await devices(s), other = s.client();
+  await other.post('/api/login', { password: PASSWORD });
+  const base = new URL((await parent.get('/api/state')).url), http = require('node:http');
+  // 본문을 반만 보내 두고, 그 사이에 해제한 뒤 나머지를 보낸다.
+  const slow = async (c, role, url, body, before = () => {}) => {
+    const text = JSON.stringify(body), req = http.request({ host: base.hostname, port: base.port, path: url, method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(text), Cookie: `${role}=${c.jar[role]}` } });
+    const done = new Promise((ok, no) => { req.on('response', (r) => { r.resume(); ok(r); }); req.on('error', no); });
+    req.write(text.slice(0, 1)); await new Promise((r) => setTimeout(r, 60));
+    await before(); req.end(text.slice(1)); return done;
+  };
+  const remove = (role) => async () => { for (const d of (await parent.get('/api/devices')).data.devices) if (d.role === role && !d.mine) await parent.post('/api/devices/remove', { id: d.id }); };
+  assert.equal((await slow(kid, 'kid', '/api/action', { action: { type: 'starter', id: 4 } }, remove('kid'))).statusCode, 401);
+  const r = await slow(other, 'parent', '/api/device', {}, remove('parent'));
+  assert.equal(r.statusCode, 401); assert.equal(r.headers['set-cookie'], undefined);
+  assert.equal((await parent.get('/api/devices')).data.devices.length, 1);
+  await s.stop();
+});
+test('PIN을 확인하는 동안 해제되면 EXP를 주지 않는다', async () => {
+  const s = await start(), { kid } = await devices(s);
+  await checkAll(kid, '2026-12-28');
+  const get = s.store.get; // PIN 해시를 읽은 직후, 비교가 끝나기 전에 해제한다.
+  s.store.get = (k) => { if (k === 'secrets') s.store.dropAllSessions(); return get(k); };
+  assert.equal((await kid.act({ type: 'confirm', date: '2026-12-28' }, PIN)).status, 401);
+  assert.equal(s.store.state().exp, 100);
   await s.stop();
 });

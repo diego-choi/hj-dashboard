@@ -98,7 +98,7 @@ function createApp(store, { clock = Date.now, allowSetup = false } = {}) {
   const clientIp = (req) => (req.headers['x-forwarded-for'] || '').split(',').pop().trim() || req.socket.remoteAddress;
 
   async function api(req, res, url) {
-    const who = sessions(req);
+    let who = sessions(req);
     touch(req, who);
     if (req.method === 'GET' && url.pathname === '/api/state') {
       if (!who.parent && !who.kid) return send(res, 401, { error: '로그인이 필요해요.', setup: needsSetup() });
@@ -121,6 +121,8 @@ function createApp(store, { clock = Date.now, allowSetup = false } = {}) {
     if (req.method !== 'POST') return send(res, 404, { error: '없는 주소예요.' });
     if (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) return send(res, 403, { error: '허용되지 않은 요청이에요.' });
     const body = await readJson(req);
+    // 기다리는 동안 기기가 해제됐을 수 있어, await 뒤에는 권한을 다시 확인한다.
+    who = sessions(req);
 
     if (url.pathname === '/api/setup') {
       const { password, pin } = body;
@@ -137,6 +139,7 @@ function createApp(store, { clock = Date.now, allowSetup = false } = {}) {
       if (!secrets) return send(res, 503, { error: '서버에 비밀번호가 아직 설정되지 않았어요.' });
       if (!loginLimit.take(ip)) return send(res, 429, { error: '여러 번 틀렸어요. 15분 뒤에 다시 해 주세요.' });
       if (!await A.verify(body.password, secrets.password)) return send(res, 401, { error: '비밀번호가 맞지 않아요.' });
+      who = sessions(req);
       loginLimit.clear(ip);
       if (who.parent) store.dropSession(who.parent.hash);
       return send(res, 200, { ok: true, kidDevice: !!who.kid }, { 'Set-Cookie': open('parent', who.kid ? PARENT_ON_KID_MS : PARENT_MS) });
@@ -166,6 +169,8 @@ function createApp(store, { clock = Date.now, allowSetup = false } = {}) {
         if (!pinLimit.take('pin')) return send(res, 429, { error: 'PIN을 여러 번 틀렸어요. 5분 뒤에 다시 해 주세요.' });
         const secrets = store.get('secrets');
         if (!await A.verify(body.pin, secrets && secrets.pin)) return send(res, 403, { error: 'PIN이 맞지 않아요.' });
+        who = sessions(req);
+        if (!who.parent && !who.kid) return send(res, 401, { error: '로그인이 필요해요.' });
         pinLimit.clear('pin'); parent = true;
       }
       // 여기부터 저장까지는 동기 코드라 요청끼리 섞이지 않는다.
