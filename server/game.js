@@ -114,7 +114,7 @@ const PARENT_ACTIONS = {
   },
   // 체크를 깜빡한 날을 완료로 바꾸고 바로 볼을 준다.
   grant(s, a, ctx) {
-    if (!inWindow(a.date, ctx.now) || s.days[a.date] === 'confirmed') fail('이미 확인했거나 바꿀 수 없는 날이에요.', 409);
+    if (!inWindow(a.date, ctx.now) || a.date < s.since || s.days[a.date] === 'confirmed') fail('이미 확인했거나 바꿀 수 없는 날이에요.', 409);
     const list = L.tasksFor(s, parseDay(a.date));
     if (!list.length) fail('할 일이 없던 날이에요.', 409);
     s.checks[a.date] = list.map((t) => t.id);
@@ -134,10 +134,13 @@ const PARENT_ACTIONS = {
     s.tasks = s.tasks.filter((t) => t.id !== a.id);
     recompute(s, L.dateKey(ctx.now));
   },
-  moveTask(s, a) {
-    const i = s.tasks.findIndex((t) => t.id === a.id), j = i + (a.dir === 'up' ? -1 : 1);
-    if (i === -1 || !s.tasks[j]) return;
-    [s.tasks[i], s.tasks[j]] = [s.tasks[j], s.tasks[i]];
+  moveTask(s, a, ctx) {
+    // 지난 하루짜리 할 일은 화면에 없으므로 건너뛰고 보이는 것끼리 바꾼다.
+    const seen = s.tasks.filter((t) => !t.date || t.date >= L.dateKey(ctx.now));
+    const i = seen.findIndex((t) => t.id === a.id), other = seen[i + (a.dir === 'up' ? -1 : 1)];
+    if (i === -1 || !other) return;
+    const x = s.tasks.indexOf(seen[i]), y = s.tasks.indexOf(other);
+    [s.tasks[x], s.tasks[y]] = [s.tasks[y], s.tasks[x]];
   },
   settings(s, a) {
     const v = a.value || {};
@@ -154,6 +157,7 @@ function apply(state, action, { now, parent = false, rand = Math.random }) {
   if (!own(ACTIONS) && !own(PARENT_ACTIONS)) fail('알 수 없는 요청이에요.');
   if (own(PARENT_ACTIONS) && !parent) fail('부모님만 할 수 있어요.', 403);
   const s = structuredClone(state);
+  if (!s.since) s.since = L.dateKey(now); // 앱을 쓰기 시작한 날. 그 전날에는 볼을 주지 않는다.
   (ACTIONS[type] || PARENT_ACTIONS[type])(s, action, { now, rand });
   const oldest = L.dateKey(L.addDays(now, -KEEP_DAYS));
   for (const key of Object.keys(s.checks)) if (key < oldest) delete s.checks[key];
@@ -167,6 +171,7 @@ function view(s, now) {
   const recent = [];
   for (let i = 0; i <= KEEP_DAYS; i++) {
     const key = L.dateKey(L.addDays(now, -i));
+    if (key < (s.since || L.dateKey(now)) && !s.days[key]) continue;
     if (L.tasksFor(s, parseDay(key)).length || s.days[key]) recent.push({ date: key, status: s.days[key] || 'open' });
   }
   return {

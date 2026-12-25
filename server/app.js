@@ -27,6 +27,11 @@ function loadStatic() {
     files.set('/' + name.split(path.sep).join('/'), { body, type, etag: '"' + crypto.createHash('sha1').update(body).digest('hex') + '"' });
   }
   files.set('/', files.get('/index.html'));
+  // 파일이 하나라도 바뀌면 서비스 워커의 캐시 이름도 바뀌어 새 버전을 받는다.
+  const all = crypto.createHash('sha1');
+  for (const key of [...files.keys()].sort()) all.update(key).update(files.get(key).body);
+  const sw = files.get('/sw.js'), version = all.digest('hex').slice(0, 12);
+  sw.body = Buffer.from(sw.body.toString().replace(/__VERSION__/g, version)); sw.etag = '"' + version + '"';
   return files;
 }
 

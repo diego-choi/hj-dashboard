@@ -8,5 +8,7 @@ const next = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 if (!isState(next)) { console.error('이 앱의 백업 파일이 아닙니다.'); process.exit(1); }
 const store = openStore(file), before = `${file}.before-restore-${Date.now()}.json`;
 fs.writeFileSync(before, JSON.stringify(store.state()), { mode: 0o600 });
+// 기기에 남은 예전 화면보다 새 상태로 보이게 번호를 올린다.
+next.rev = Math.max(next.rev, store.state().rev) + 1;
 store.set('state', next); store.close();
 console.log('복원했습니다. 이전 상태: ' + before);

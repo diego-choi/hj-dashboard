@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>등교 준비 · 부모</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="등교 부모">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#8fb8ee">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="scroll">
+<form id="loginForm" class="box narrow" hidden>
+  <h1>부모 로그인</h1>
+  <label>비밀번호<input id="password" type="password" autocomplete="current-password"></label>
+  <p id="loginError" class="error" role="alert" hidden></p>
+  <button type="submit" class="primary">로그인</button>
+</form>
+
+<main id="parent" hidden>
+  <div class="bar"><h1>부모 페이지</h1><button id="back" type="button">아이 화면</button></div>
+  <section class="block" id="today"></section>
+  <div class="cols">
+    <section class="block">
+      <div class="bar"><h2>할 일</h2><button id="add" type="button" class="primary">+ 추가</button></div>
+      <ul id="list"></ul>
+    </section>
+    <section class="block">
+      <h2>설정</h2>
+      <label>출발 시각<input id="sDepart" type="time" required></label>
+      <label>가는 곳<select id="sPlace"><option>학교</option><option>학원</option><option>유치원</option><option>어린이집</option></select></label>
+      <label>날씨 지역<select id="sCity"></select></label>
+      <p class="hint">날씨를 켜면 고른 도시의 위치만 Open-Meteo로 보냅니다.</p>
+      <h2>관리</h2>
+      <p class="tools"><a class="button" href="api/backup" download="pokedex-backup.json">백업 내려받기</a>
+      <button id="asKid" type="button">이 기기를 아이용으로 등록</button>
+      <button id="logout" type="button">로그아웃</button></p>
+    </section>
+  </div>
+</main>
+
+<div id="sheet" hidden>
+  <form id="form" autocomplete="off">
+    <div class="bar"><h2 id="formTitle"></h2><span><button id="cancel" type="button">취소</button> <button type="submit" class="primary">저장</button></span></div>
+    <p id="error" role="alert" hidden></p>
+    <label>할 일<input id="fTitle" type="text" maxlength="14" placeholder="예: 체육복 챙기기"></label>
+    <div class="field"><span class="cap">언제</span>
+      <div class="chips" id="fMode"><button type="button" data-mode="week">요일마다</button><button type="button" data-mode="once">하루만</button></div>
+      <div class="chips" id="fDays"></div>
+      <input id="fDate" type="date" aria-label="날짜">
+    </div>
+    <div class="field"><span class="cap">작은 그림</span><div class="chips" id="fEmoji"></div></div>
+    <div class="field"><span class="cap">함께할 포켓몬</span><div id="fPoke"></div></div>
+  </form>
+</div>
+<div id="toast" role="status" hidden></div>
+
+<script src="logic.js"></script>
+<script src="dex.js"></script>
+<script src="art.js"></script>
+<script src="ui.js"></script>
+<script src="net.js"></script>
+<script src="weather.js"></script>
+<script src="parent.js"></script>
+</body>
+</html>

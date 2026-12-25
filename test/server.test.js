@@ -98,7 +98,7 @@ test('다시 켜도 남고, 백업·복원과 DB 백업이 된다', async () => 
   fs.writeFileSync(json, JSON.stringify(backup));
   execFileSync(process.execPath, ['server/restore.js', json], { cwd: root, env });
   const copy = execFileSync(process.execPath, ['server/backup.js', path.join(dir, 'backups')], { cwd: root, env }).toString().trim();
-  const restored = openStore(copy); assert.deepEqual(restored.state(), backup); restored.close();
+  const restored = openStore(copy); assert.deepEqual(restored.state(), { ...backup, rev: backup.rev + 1 }); restored.close();
   fs.writeFileSync(json, '{"tasks":[]}');
   assert.throws(() => execFileSync(process.execPath, ['server/restore.js', json], { cwd: root, env, stdio: 'pipe' }));
 });

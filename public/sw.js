@@ -1,6 +1,6 @@
-/* 앱 파일을 고치면 VERSION을 올린다. 새 버전은 앱을 다음에 열 때 적용된다. */
-var VERSION = 'app-v3', SPRITES = 'sprites-v1';
-var FILES = ['./', 'index.html', 'style.css', 'logic.js', 'art.js', 'app.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-512.png'];
+/* __VERSION__은 서버가 파일 내용으로 만든 값으로 바꿔 보낸다. 새 버전은 앱을 다음에 열 때 적용된다. */
+var VERSION = 'app-v__VERSION__', SPRITES = 'sprites-v1';
+var FILES = ['./', 'index.html', 'parent.html', 'style.css', 'logic.js', 'dex.js', 'art.js', 'ui.js', 'net.js', 'weather.js', 'play.js', 'app.js', 'parent.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-512.png'];
 var SPRITE_BASE = 'https://raw.githubusercontent.com/PokeAPI/sprites/';
 
 self.addEventListener('install', function (e) {
@@ -28,7 +28,7 @@ self.addEventListener('fetch', function (e) {
         });
       });
     }));
-  } else if (url.indexOf(self.registration.scope) === 0) {
+  } else if (url.indexOf(self.registration.scope) === 0 && url.indexOf('/api/') === -1) {
     e.respondWith(caches.open(VERSION).then(function (c) {
       return c.match(e.request, { ignoreSearch: true }).then(function (hit) { return hit || fetch(e.request); });
     }));

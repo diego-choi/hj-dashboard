@@ -87,3 +87,9 @@ test('할 일 입력을 검사하고 오늘 상태를 다시 계산한다', () =
   for (const type of ['', 'constructor', '__proto__', 'toString']) assert.throws(() => run(s, { type }), /알 수 없는/);
   assert.throws(() => run(run(s, { type: 'starter', id: 1 }), { type: 'partner', id: 'constructor' }));
 });
+test('앱을 쓰기 전 날짜에는 볼을 줄 수 없다', () => {
+  const s = run(G.create(), { type: 'starter', id: 1 });
+  assert.deepEqual(G.view(s, MON).recent.map((r) => r.date), ['2026-12-28']);
+  assert.deepEqual(G.view(G.create(), MON).recent.map((r) => r.date), ['2026-12-28']);
+  assert.throws(() => run(s, { type: 'grant', date: '2026-12-25' }), (e) => e.status === 409);
+});

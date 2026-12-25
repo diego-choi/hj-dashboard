@@ -1,0 +1,152 @@
+(function () {
+  'use strict';
+  var L = window.Logic, A = window.Art, Dex = window.Dex, Net = window.Net, $ = window.UI.$, esc = window.UI.esc, toast = window.UI.toast;
+
+  function failed(e) { if (e.status === 401) showLogin(); else toast(e.message); }
+  function showLogin() { $('parent').hidden = true; $('sheet').hidden = true; $('loginForm').hidden = false; }
+  function refresh() {
+    return Net.refresh().then(function (s) { if (s.role !== 'parent') showLogin(); }, failed);
+  }
+  $('loginForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    Net.post('/api/login', { password: $('password').value }).then(function () { $('password').value = ''; $('loginError').hidden = true; return refresh(); })
+      .catch(function (err) { $('loginError').textContent = err.message; $('loginError').hidden = false; });
+  });
+
+  function dayName(key) {
+    var p = key.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]);
+    return (+p[1]) + '월 ' + (+p[2]) + '일 (' + L.DAY_NAMES[d.getDay()] + ')';
+  }
+  var shown = '';
+  function render() {
+    var s = Net.state();
+    if (!s || s.role !== 'parent') return;
+    $('loginForm').hidden = true; $('parent').hidden = false;
+    var sig = JSON.stringify([s.rev, s.today]);
+    if (sig === shown) return;
+    shown = sig;
+    var now = new Date(), list = L.tasksFor(s, now), done = s.checks[s.today] || [];
+    var html = '<h2>오늘</h2><p class="chipsline">' + (list.map(function (t) {
+      return '<span class="mini' + (done.indexOf(t.id) !== -1 ? ' ok' : '') + '">' + (done.indexOf(t.id) !== -1 ? '✓ ' : '') + esc(t.emoji + ' ' + t.title) + '</span>';
+    }).join('') || '오늘은 할 일이 없어요.') + '</p>';
+    s.pending.forEach(function (d) {
+      html += '<div class="row wait"><span><b>' + (d === s.today ? '오늘' : dayName(d)) + '</b> 할 일을 모두 마쳤어요</span><button type="button" class="holdable primary" data-confirm="' + d + '">확인 (꾹 2초)</button></div>';
+    });
+    var open = s.recent.filter(function (r) { return r.status === 'open'; });
+    if (open.length) {
+      html += '<details><summary>체크를 깜빡한 날 (' + open.length + ')</summary>' + open.map(function (r) {
+        return '<div class="row"><span>' + (r.date === s.today ? '오늘' : dayName(r.date)) + '</span><button type="button" data-grant="' + r.date + '">완료로 바꾸고 볼 주기</button></div>';
+      }).join('') + '</details>';
+    }
+    html += '<p class="hint">도감 ' + Object.keys(s.owned).length + ' / ' + Dex.all.length + ' · 남은 볼 ' + s.balls.length + '개 · 확인한 날 ' + s.confirmed + '일</p>';
+    $('today').innerHTML = html;
+    $('sDepart').value = s.settings.depart; $('sPlace').value = s.settings.place; $('sCity').value = s.settings.city;
+    var tasks = s.tasks.filter(function (t) { return !t.date || t.date >= s.today; });
+    $('list').innerHTML = tasks.map(function (t, i) {
+      return '<li data-id="' + esc(t.id) + '"><img src="' + A.small(t.poke) + '" alt="" crossorigin="anonymous"><div class="txt">' + esc(t.emoji + ' ' + t.title) + '<small>' + esc(L.whenLabel(t, now)) + '</small></div><span class="acts">' +
+        '<button type="button" data-act="up" aria-label="위로"' + (i ? '' : ' disabled') + '>▲</button>' +
+        '<button type="button" data-act="down" aria-label="아래로"' + (i < tasks.length - 1 ? '' : ' disabled') + '>▼</button>' +
+        '<button type="button" data-act="edit">수정</button><button type="button" data-act="del" class="del">삭제</button></span></li>';
+    }).join('') || '<li>할 일이 없어요. ‘추가’를 눌러 주세요.</li>';
+  }
+
+  window.UI.hold('[data-confirm]', function (b) {
+    Net.act({ type: 'confirm', date: b.getAttribute('data-confirm') }).then(function () { toast('확인했어요. 볼을 선물했어요!'); }, failed);
+  });
+  // 되돌릴 수 없는 버튼은 한 번 더 눌러야 실행한다.
+  function sure(b, text) {
+    if (b.classList.contains('sure')) return true;
+    b.classList.add('sure'); b.textContent = text;
+    return false;
+  }
+  $('today').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-grant]');
+    if (b && sure(b, '한 번 더 눌러 주기')) Net.act({ type: 'grant', date: b.getAttribute('data-grant') }).then(function () { toast('볼을 선물했어요!'); }, failed);
+  });
+  $('list').addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    var id = b.closest('li').getAttribute('data-id'), act = b.getAttribute('data-act');
+    if (act === 'edit') openForm(Net.state().tasks.filter(function (t) { return t.id === id; })[0]);
+    else if (act !== 'del') Net.act({ type: 'moveTask', id: id, dir: act }).catch(failed);
+    else if (sure(b, '정말 삭제')) Net.act({ type: 'deleteTask', id: id }).catch(failed);
+  });
+  $('sCity').innerHTML = '<option value="">끄기</option>' + window.Weather.cities.map(function (c) { return '<option>' + c + '</option>'; }).join('');
+  ['sDepart', 'sPlace', 'sCity'].forEach(function (id) {
+    $(id).addEventListener('change', function () {
+      Net.act({ type: 'settings', value: { depart: $('sDepart').value, place: $('sPlace').value, city: $('sCity').value } }).then(function () { toast('저장했어요'); }, function (err) { shown = ''; render(); failed(err); });
+    });
+  });
+  function leave(url) { return function () { Net.forget(); location.href = url; }; }
+  $('back').addEventListener('click', function () {
+    // 아이 기기에서는 부모 로그인을 풀고 돌아간다.
+    if (Net.state() && Net.state().kidDevice) Net.post('/api/logout').then(leave('./'), failed); else location.href = './';
+  });
+  $('logout').addEventListener('click', function () { Net.post('/api/logout').then(leave('parent.html'), failed); });
+  $('asKid').addEventListener('click', function () { if (sure(this, '한 번 더 눌러 등록')) Net.post('/api/device').then(leave('./'), failed); });
+
+  /* 할 일 입력 */
+  var draft = null, saving = false;
+  function openForm(task) {
+    var now = new Date();
+    draft = task
+      ? { id: task.id, once: !!task.date, days: task.days.slice(), emoji: task.emoji, poke: task.poke }
+      : { id: null, once: false, days: [1, 2, 3, 4, 5], emoji: '⭐️', poke: 25 };
+    $('formTitle').textContent = task ? '할 일 수정' : '할 일 추가';
+    $('fTitle').value = task ? task.title : '';
+    $('fDate').min = L.dateKey(now);
+    $('fDate').value = task && task.date ? task.date : L.dateKey(L.addDays(now, 1));
+    $('fDays').innerHTML = [1, 2, 3, 4, 5, 6, 0].map(function (d) { return '<button type="button" data-day="' + d + '">' + L.DAY_NAMES[d] + '</button>'; }).join('');
+    $('fEmoji').innerHTML = A.EMOJI.map(function (x) { return '<button type="button" data-emoji="' + x + '">' + x + '</button>'; }).join('');
+    $('fPoke').innerHTML = Dex.all.map(function (p) {
+      return '<button type="button" data-poke="' + p.id + '"><img src="' + A.small(p.id) + '" alt="" crossorigin="anonymous">' + p.name + '</button>';
+    }).join('');
+    $('error').hidden = true; $('sheet').hidden = false; $('sheet').scrollTop = 0;
+    paintForm();
+  }
+  function paintForm() {
+    function mark(attr, test) {
+      Array.prototype.forEach.call(document.querySelectorAll('#form [' + attr + ']'), function (b) {
+        var on = test(b.getAttribute(attr));
+        b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on);
+      });
+    }
+    mark('data-mode', function (v) { return (v === 'once') === draft.once; });
+    mark('data-day', function (v) { return draft.days.indexOf(+v) !== -1; });
+    mark('data-emoji', function (v) { return v === draft.emoji; });
+    mark('data-poke', function (v) { return +v === draft.poke; });
+    $('fDays').hidden = draft.once; $('fDate').hidden = !draft.once;
+  }
+  $('form').addEventListener('click', function (e) {
+    var b = e.target.closest('button'), v;
+    if (!b) return;
+    if ((v = b.getAttribute('data-mode'))) draft.once = v === 'once';
+    else if ((v = b.getAttribute('data-day'))) {
+      var i = draft.days.indexOf(+v);
+      if (i === -1) draft.days.push(+v); else draft.days.splice(i, 1);
+    } else if ((v = b.getAttribute('data-emoji'))) draft.emoji = v;
+    else if ((v = b.getAttribute('data-poke'))) draft.poke = +v;
+    else return;
+    paintForm();
+  });
+  $('add').addEventListener('click', function () { openForm(null); });
+  function closeForm() { $('sheet').hidden = true; if (document.activeElement) document.activeElement.blur(); }
+  $('cancel').addEventListener('click', closeForm);
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var title = $('fTitle').value.trim(), date = $('fDate').value, error = '';
+    if (!title) error = '할 일을 적어 주세요.';
+    else if (draft.once && (!date || date < L.dateKey(new Date()))) error = '오늘이나 그 이후 날짜를 골라 주세요.';
+    else if (!draft.once && !draft.days.length) error = '요일을 하나 이상 골라 주세요.';
+    if (error) { $('error').textContent = error; $('error').hidden = false; $('sheet').scrollTop = 0; return; }
+    var task = { id: draft.id, title: title, poke: draft.poke, emoji: draft.emoji, days: draft.once ? [] : draft.days, date: draft.once ? date : null };
+    if (saving) return;
+    saving = true;
+    Net.act({ type: 'saveTask', task: task }).then(function () { saving = false; closeForm(); }, function (err) { saving = false; $('error').textContent = err.message; $('error').hidden = false; $('sheet').scrollTop = 0; });
+  });
+
+  Net.onChange(render);
+  refresh();
+  setInterval(function () { if (!document.hidden && !$('parent').hidden) refresh(); }, 10000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(); });
+})();

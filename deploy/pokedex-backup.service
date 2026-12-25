@@ -1,0 +1,10 @@
+[Unit]
+Description=Pokedex daily backup
+
+[Service]
+Type=oneshot
+User=pokedex
+WorkingDirectory=/opt/pokedex
+Environment=DB_FILE=/var/lib/pokedex/data.db NODE_NO_WARNINGS=1
+ExecStart=/usr/bin/node server/backup.js /var/lib/pokedex/backups
+UMask=0077
