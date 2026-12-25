@@ -93,3 +93,15 @@ test('앱을 쓰기 전 날짜에는 볼을 줄 수 없다', () => {
   assert.deepEqual(G.view(G.create(), MON).recent.map((r) => r.date), ['2026-12-28']);
   assert.throws(() => run(s, { type: 'grant', date: '2026-12-25' }), (e) => e.status === 409);
 });
+test('알림은 날짜별로 세 개까지, 지난 것은 지워진다', () => {
+  const old = G.create(); assert.deepEqual(G.view(old, MON).notes, []);
+  const add = (s, text, date = '2026-12-28', now = MON, parent = true) => run(s, { type: 'addNote', text, date }, now, parent);
+  assert.throws(() => add(old, 'a', '2026-12-28', MON, false), (e) => e.status === 403);
+  for (const bad of [['  '], ['a'.repeat(61)], [3], ['a', '2026-12-27'], ['a', 'x']]) assert.throws(() => add(old, ...bad));
+  let s = add(add(add(old, ' 오늘은\n 4교시 '), 'b'), 'c');
+  assert.equal(s.notes[0].text, '오늘은 4교시');
+  assert.throws(() => add(s, 'd'), /3개/);
+  s = add(s, '내일', '2026-12-29');
+  s = run(s, { type: 'deleteNote', id: s.notes[1].id }); assert.deepEqual(s.notes.map((n) => n.text), ['오늘은 4교시', 'c', '내일']);
+  assert.deepEqual(add(s, '새 알림', '2026-12-29', day(1)).notes.map((n) => n.text), ['내일', '새 알림']);
+});

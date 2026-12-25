@@ -129,7 +129,8 @@ select { background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.or
 .sure { background: #b83232 !important; border-color: #b83232 !important; color: #fff !important; }
 .button { display: inline-block; text-decoration: none; color: inherit; line-height: 28px; }
 .tools > * { margin: 8px 6px 0 0; }
-#today { margin-top: 16px; }
+#today, #noteBlock { margin-top: 16px; }
+.noteline { display: flex; align-items: flex-end; } .noteline input { max-width: 220px; margin-right: 10px; }
 .mini { display: inline-block; margin: 8px 6px 0 0; padding: 6px 12px; border-radius: 16px; background: #eceff6; font-weight: 700; }
 .mini.ok { background: #dff0d8; color: #2c7447; }
 .row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid #e3e7f1; font-size: 17px; }
@@ -145,6 +146,8 @@ details { margin-top: 14px; } summary { padding: 10px 0; font-weight: 700; curso
 #openDex b { display: block; font-size: 16px; }
 #walkerImg.joy { animation: joy .7s; }
 @keyframes joy { 25%, 75% { transform: translateY(-16px); } 50% { transform: none; } }
+#notes { flex: none; display: flex; align-items: center; margin-bottom: 12px; padding: 8px 18px; background: #e3f1ff; }
+#notes .horn { font-size: 32px; margin-right: 14px; } #notes p { font-size: 24px; font-weight: 800; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
 #reward { flex: none; display: flex; align-items: center; justify-content: center; min-height: 66px; margin-bottom: 12px; padding: 6px 12px; background: #fff7d9; font-size: 20px; font-weight: 800; }
 #reward span { margin: 0 12px; }
 #reward button { min-height: 48px; padding: 4px 18px; border: 3px solid #2b3350; border-radius: 14px; background: #fff; font-weight: 800; }

@@ -32,7 +32,7 @@
   function current(now) {
     var s = Net.state(), day = L.dateKey(now), checks = {};
     checks[day] = Net.checks(day);
-    return { tasks: s.tasks, settings: s.settings, partner: s.partner, balls: s.balls, pending: s.pending, recent: s.recent, checks: checks };
+    return { tasks: s.tasks, settings: s.settings, partner: s.partner, balls: s.balls, pending: s.pending, recent: s.recent, notes: (s.notes || []).filter(function (n) { return n.date === day; }), checks: checks };
   }
 
   function render() {
@@ -56,6 +56,7 @@
     if (changed('partner', state.partner)) $('walkerImg').src = A.moving(state.partner || 25);
     $('dexCount').textContent = Object.keys(Net.state().owned).length;
     renderTrip(state, now);
+    renderNotes(state.notes);
     renderReward(state, now);
     renderCards(state, now);
   }
@@ -80,6 +81,12 @@
     $('walker').className = pct > 50 ? 'flip' : '';
     $('cheer').textContent = !p.total ? '푹 쉬자!' : !p.left ? '준비 끝!' : !p.done ? '하나씩 해보자!' : p.left === 1 ? '마지막 하나!' : p.left + '개 남았어! 힘내!';
     $('departText').textContent = p.total ? '출발 ' + L.timeLabel(state.settings.depart) : '';
+  }
+
+  function renderNotes(notes) {
+    if (!changed('notes', JSON.stringify(notes))) return;
+    $('notes').innerHTML = '<span class="horn" aria-hidden="true">📢</span><div>' + notes.map(function (n) { return '<p>' + esc(n.text) + '</p>'; }).join('') + '</div>';
+    $('notes').hidden = !notes.length;
   }
 
   function renderReward(state, now) {

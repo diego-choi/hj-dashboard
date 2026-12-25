@@ -24,6 +24,15 @@
 <main id="parent" hidden>
   <div class="bar"><h1>부모 페이지</h1><button id="back" type="button">아이 화면</button></div>
   <section class="block" id="today"></section>
+  <section class="block" id="noteBlock">
+    <h2>아이에게 알림</h2>
+    <p class="hint">고른 날 아이 화면에 크게 보여요. 하루에 3개까지, 지나면 저절로 사라집니다.</p>
+    <form id="noteForm" autocomplete="off">
+      <input id="noteText" type="text" maxlength="60" aria-label="알림 내용" placeholder="예: 오늘은 4교시, 할머니가 데리러 오세요">
+      <div class="noteline"><input id="noteDate" type="date" aria-label="보여 줄 날짜"><button type="submit" class="primary">추가</button></div>
+    </form>
+    <div id="noteList"></div>
+  </section>
   <div class="cols">
     <section class="block">
       <div class="bar"><h2>할 일</h2><button id="add" type="button" class="primary">+ 추가</button></div>

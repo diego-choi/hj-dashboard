@@ -17,6 +17,8 @@
     var p = key.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]);
     return (+p[1]) + '월 ' + (+p[2]) + '일 (' + L.DAY_NAMES[d.getDay()] + ')';
   }
+  // 오후에는 보통 다음 날 알림을 적으므로 내일을 먼저 고른다.
+  function noteDay(now) { return L.dateKey(L.addDays(now, now.getHours() >= 14 ? 1 : 0)); }
   var shown = '';
   function render() {
     var s = Net.state();
@@ -40,6 +42,11 @@
     }
     html += '<p class="hint">도감 ' + Object.keys(s.owned).length + ' / ' + Dex.all.length + ' · 남은 볼 ' + s.balls.length + '개 · 확인한 날 ' + s.confirmed + '일</p>';
     $('today').innerHTML = html;
+    $('noteDate').min = s.today;
+    if (!$('noteDate').value || $('noteDate').value < s.today) $('noteDate').value = noteDay(now);
+    $('noteList').innerHTML = (s.notes || []).slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).map(function (n) {
+      return '<div class="row"><span><b>' + (n.date === s.today ? '오늘' : dayName(n.date)) + '</b><br>' + esc(n.text) + '</span><button type="button" class="del" data-note="' + esc(n.id) + '">삭제</button></div>';
+    }).join('');
     $('sDepart').value = s.settings.depart; $('sPlace').value = s.settings.place; $('sCity').value = s.settings.city;
     var tasks = s.tasks.filter(function (t) { return !t.date || t.date >= s.today; });
     $('list').innerHTML = tasks.map(function (t, i) {
@@ -62,6 +69,17 @@
   $('today').addEventListener('click', function (e) {
     var b = e.target.closest('[data-grant]');
     if (b && sure(b, '한 번 더 눌러 주기')) Net.act({ type: 'grant', date: b.getAttribute('data-grant') }).then(function () { toast('볼을 선물했어요!'); }, failed);
+  });
+  var noting = false;
+  $('noteForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (noting) return;
+    noting = true;
+    Net.act({ type: 'addNote', text: $('noteText').value, date: $('noteDate').value }).then(function () { noting = false; $('noteText').value = ''; toast('알림을 추가했어요'); }, function (err) { noting = false; failed(err); });
+  });
+  $('noteList').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-note]');
+    if (b) Net.act({ type: 'deleteNote', id: b.getAttribute('data-note') }).catch(failed);
   });
   $('list').addEventListener('click', function (e) {
     var b = e.target.closest('button');

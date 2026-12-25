@@ -5,6 +5,7 @@ const Dex = require('../public/dex.js');
 
 const KEEP_DAYS = 7;
 const MAX_TASKS = 30;
+const MAX_NOTES_A_DAY = 3;
 const TOTAL = Dex.all.length;
 
 class GameError extends Error {
@@ -142,6 +143,15 @@ const PARENT_ACTIONS = {
     const x = s.tasks.indexOf(seen[i]), y = s.tasks.indexOf(other);
     [s.tasks[x], s.tasks[y]] = [s.tasks[y], s.tasks[x]];
   },
+  addNote(s, a, ctx) {
+    const text = typeof a.text === 'string' ? a.text.trim().replace(/\s+/g, ' ') : '';
+    if (!text || text.length > 60) fail('알림을 1~60자로 적어 주세요.');
+    if (!isDay(a.date) || a.date < L.dateKey(ctx.now)) fail('오늘이나 그 이후 날짜를 골라 주세요.');
+    if (s.notes.filter((n) => n.date === a.date).length >= MAX_NOTES_A_DAY) fail('알림은 하루에 3개까지 넣을 수 있어요.');
+    s.seq = (s.seq || 0) + 1;
+    s.notes.push({ id: 'm' + s.seq, date: a.date, text });
+  },
+  deleteNote(s, a) { s.notes = s.notes.filter((n) => n.id !== a.id); },
   settings(s, a) {
     const v = a.value || {};
     if (!L.isTime(v.depart)) fail('출발 시각을 확인해 주세요.');
@@ -157,11 +167,13 @@ function apply(state, action, { now, parent = false, rand = Math.random }) {
   if (!own(ACTIONS) && !own(PARENT_ACTIONS)) fail('알 수 없는 요청이에요.');
   if (own(PARENT_ACTIONS) && !parent) fail('부모님만 할 수 있어요.', 403);
   const s = structuredClone(state);
+  s.notes = s.notes || []; // 알림 기능이 없던 때 저장한 상태
   if (!s.since) s.since = L.dateKey(now); // 앱을 쓰기 시작한 날. 그 전날에는 볼을 주지 않는다.
   (ACTIONS[type] || PARENT_ACTIONS[type])(s, action, { now, rand });
   const oldest = L.dateKey(L.addDays(now, -KEEP_DAYS));
   for (const key of Object.keys(s.checks)) if (key < oldest) delete s.checks[key];
   s.tasks = s.tasks.filter((t) => !t.date || t.date >= oldest);
+  s.notes = s.notes.filter((n) => n.date >= L.dateKey(now));
   s.rev = state.rev + 1;
   return s;
 }
@@ -175,7 +187,7 @@ function view(s, now) {
     if (L.tasksFor(s, parseDay(key)).length || s.days[key]) recent.push({ date: key, status: s.days[key] || 'open' });
   }
   return {
-    rev: s.rev, today: L.dateKey(now), tasks: s.tasks, settings: s.settings, checks: s.checks,
+    rev: s.rev, today: L.dateKey(now), tasks: s.tasks, settings: s.settings, checks: s.checks, notes: s.notes || [],
     pending: Object.keys(s.days).filter((k) => s.days[k] === 'pending').sort(), recent,
     confirmed: confirmedCount(s), balls: s.balls, owned: s.owned, partner: s.partner,
     canMeet: s.balls.length ? meetPool(s, s.balls[0].type).length > 0 : false
