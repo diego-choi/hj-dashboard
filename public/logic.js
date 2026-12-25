@@ -45,8 +45,8 @@
     return (state.plans || []).filter(function (p) {
       return (p.date ? p.date === key : p.days.indexOf(day) !== -1) && !(rest && p.school);
     }).map(function (p) {
-      var e = edits[p.id] || {};
-      return { id: p.id, emoji: p.emoji, title: e.title || p.title, time: e.time || p.time, memo: e.memo === undefined ? p.memo : e.memo, off: !!e.off, edited: !!edits[p.id], once: !!p.date };
+      var e = edits[p.id] || {}, time = e.time || p.time, end = (e.time ? e.end : p.end) || '';
+      return { id: p.id, emoji: p.emoji, title: e.title || p.title, time: time, end: end > time ? end : '', memo: e.memo === undefined ? p.memo : e.memo, off: !!e.off, edited: !!edits[p.id], once: !!p.date };
     }).sort(function (a, b) { return a.time < b.time ? -1 : a.time > b.time ? 1 : 0; });
   }
 
@@ -94,6 +94,17 @@
   function timeLabel(hhmm) {
     var p = hhmm.split(':'), h = +p[0];
     return (h < 12 ? '오전 ' : '오후 ') + (h % 12 || 12) + ':' + p[1];
+  }
+
+  // '오후 2:00~3:30'. 오전과 오후가 바뀔 때만 뒤에도 적는다.
+  function timeRange(e) {
+    var from = timeLabel(e.time), to = e.end ? timeLabel(e.end) : '';
+    return from + (to ? '~' + (to.slice(0, 2) === from.slice(0, 2) ? to.slice(3) : to) : '');
+  }
+  // 끝나는 시각이 지났는가. 끝나는 시각이 없으면 시작하고 한 시간 뒤로 본다.
+  function eventPast(e, now) {
+    var p = (e.end || e.time).split(':');
+    return now.getHours() * 60 + now.getMinutes() >= +p[0] * 60 + +p[1] + (e.end ? 0 : 60);
   }
 
   function whenLabel(t, now) {
@@ -160,7 +171,7 @@
     offOn: offOn, eventsFor: eventsFor,
     DAY_NAMES: DAY_NAMES, pad: pad, dateKey: dateKey, addDays: addDays, defaults: defaults,
     isTime: isTime, tasksFor: tasksFor,
-    progress: progress, restTime: restTime, awakeTime: awakeTime, minutesLeft: minutesLeft, duration: duration, timeLabel: timeLabel,
+    progress: progress, restTime: restTime, awakeTime: awakeTime, minutesLeft: minutesLeft, duration: duration, timeLabel: timeLabel, timeRange: timeRange, eventPast: eventPast,
     whenLabel: whenLabel, season: season, dust: dust, weatherIcon: weatherIcon, packing: packing
   };
 });

@@ -89,8 +89,10 @@ function cleanEvent(input) {
   const title = tidy(e.title), memo = tidy(e.memo);
   if (!title || title.length > 14) fail('일정 이름을 1~14자로 적어 주세요.');
   if (!L.isTime(e.time)) fail('시각을 골라 주세요.');
+  const end = e.end || '';
+  if (end && (!L.isTime(end) || end <= e.time)) fail('끝나는 시각은 시작 시각보다 늦어야 해요.');
   if (memo.length > 20) fail('준비물이나 메모는 20자까지 적을 수 있어요.');
-  return { title, time: e.time, memo };
+  return { title, time: e.time, end, memo };
 }
 const occurs = (p, key) => (p.date ? p.date === key : p.days.includes(parseDay(key).getDay()));
 
@@ -237,7 +239,7 @@ const PARENT_ACTIONS = {
     } else s.plans[i] = { id: s.plans[i].id, ...plan };
   },
   deletePlan(s, a) { s.plans = s.plans.filter((p) => p.id !== a.id); },
-  // 매주 일정을 그날만 바꾼다. change: {off: true} 휴원, {title, time, memo} 변경, null 원래대로
+  // 매주 일정을 그날만 바꾼다. change: {off: true} 휴원, {title, time, end, memo} 변경, null 원래대로
   editPlan(s, a, ctx) {
     const plan = s.plans.find((p) => p.id === a.id);
     if (!plan || plan.date) fail('매주 반복하는 일정만 그날만 바꿀 수 있어요.');
@@ -249,7 +251,7 @@ const PARENT_ACTIONS = {
   settings(s, a) {
     const v = a.value || {};
     if (!L.isTime(v.depart)) fail('출발 시각을 확인해 주세요.');
-    if (!['학교', '학원', '유치원', '어린이집'].includes(v.place)) fail('가는 곳을 확인해 주세요.');
+    if (!['학교', '돌봄센터', '학원', '유치원', '어린이집'].includes(v.place)) fail('가는 곳을 확인해 주세요.');
     let spot = null;
     if (v.spot) {
       const { name, lat, lon } = v.spot;

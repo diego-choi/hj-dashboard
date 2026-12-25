@@ -49,3 +49,8 @@ test('화면은 할 일이 있는 날의 출발 전후 30분에만 켜 둔다', 
   assert.equal(awake(26, 8, 30), false);
   s.offs = [{ id: 'o', from: '2026-12-28', to: '2026-12-28', reason: '방학' }]; assert.equal(awake(28, 8, 30), false);
 });
+test('일정의 시간 범위와 지난 일정', function () {
+  assert.deepEqual([{ time: '14:00' }, { time: '14:00', end: '15:30' }, { time: '11:00', end: '13:00' }].map(L.timeRange), ['오후 2:00', '오후 2:00~3:30', '오전 11:00~오후 1:00']);
+  function past(e, h, m) { return L.eventPast(e, new Date(2026, 11, 28, h, m)); }
+  assert.deepEqual([past({ time: '14:00', end: '15:30' }, 15, 29), past({ time: '14:00', end: '15:30' }, 15, 30), past({ time: '14:00' }, 14, 59), past({ time: '14:00' }, 15, 0)], [false, true, false, true]);
+});

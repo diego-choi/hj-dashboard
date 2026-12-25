@@ -183,6 +183,12 @@ test('일정은 매주 반복되고, 그날만 쉬거나 바꿀 수 있다', () 
   e = edit(e, '2026-12-28', { title: '승급 심사', time: '08:30', memo: '' }); assert.equal(at(e, 0)[0], '08:30승급 심사');
   assert.deepEqual(edit(e, '2026-12-28', null).edits, {});
   for (const bad of [['2026-12-29', { off: true }], ['2026-12-21', { off: true }], ['2026-12-28', { title: '' }], ['2026-12-28', { off: true }, dentist], ['2026-12-28', { off: true }, 'x']]) assert.throws(() => edit(s, ...bad));
+  // 끝나는 시각은 안 적어도 되고, 그날만 바꾸면 그날 적은 값만 쓴다.
+  const ends = (x, n) => L.eventsFor(x, day(n)).filter((v) => v.title === '태권도').map((v) => v.time + '~' + v.end).join();
+  for (const end of ['14:00', '13:00', '24:00', 5]) assert.throws(() => save(s, { end }));
+  const t = save(s, { id: tkd, end: '15:30' }); assert.equal(ends(s, 0), '14:00~'); assert.equal(ends(t, 0), '14:00~15:30');
+  const moved = edit(t, '2026-12-28', { title: '태권도', time: '16:00', end: '17:00' }); assert.equal(ends(moved, 0), '16:00~17:00'); assert.equal(ends(moved, 2), '14:00~15:30');
+  assert.equal(ends(edit(t, '2026-12-28', { title: '태권도', time: '13:00' }), 0), '13:00~');
   // 가리키는 일정이 없어지면 기록도 없어진다.
   e = edit(edit(s, '2026-12-30', { off: true }), '2026-12-28', { off: true });
   assert.deepEqual(Object.keys(save(e, { id: tkd, days: [3] }).edits), ['2026-12-30']);

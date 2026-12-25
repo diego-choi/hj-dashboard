@@ -178,17 +178,14 @@
 
   /* 오늘의 일정. 저녁에 남은 일정이 없으면 내일 것을 보여 준다. */
   function renderPlans(state, now) {
-    var clock = L.pad(now.getHours()) + ':' + L.pad(now.getMinutes()), ago = new Date(now.getTime() - 3600000);
-    var gone = L.dateKey(ago) === L.dateKey(now) ? L.pad(ago.getHours()) + ':' + L.pad(ago.getMinutes()) : '';
-    var list = L.eventsFor(state, now), tomorrow = clock >= '18:00' && !list.some(function (e) { return !e.off && e.time > gone; });
-    if (tomorrow) { list = L.eventsFor(state, L.addDays(now, 1)); gone = ''; }
-    // 시작한 지 한 시간이 지나면 지난 일정으로 본다.
-    var next = list.filter(function (e) { return !e.off && e.time > gone; })[0];
-    if (!changed('plans', JSON.stringify([tomorrow, list, next && next.id, gone && list.filter(function (e) { return e.time <= gone; }).length]))) return;
+    var list = L.eventsFor(state, now), tomorrow = now.getHours() >= 18 && !list.some(function (e) { return !e.off && !L.eventPast(e, now); });
+    if (tomorrow) list = L.eventsFor(state, L.addDays(now, 1));
+    function past(e) { return !tomorrow && L.eventPast(e, now); }
+    var next = list.filter(function (e) { return !e.off && !past(e); })[0];
+    if (!changed('plans', JSON.stringify([tomorrow, list, next && next.id, list.map(past)]))) return;
     $('plans').hidden = !list.length;
     $('plans').innerHTML = '<b class="when">📅<br>' + (tomorrow ? '내일' : '오늘') + '</b><div class="line-up">' + list.map(function (e) {
-      var past = e.time <= gone;
-      return '<div class="plan' + (e.off ? ' off' : past ? ' past' : e === next ? ' next' : '') + '"><small>' + L.timeLabel(e.time) + '</small><b>' + esc(e.emoji) + ' <span>' + esc(e.title) + '</span></b>' +
+      return '<div class="plan' + (e.off ? ' off' : past(e) ? ' past' : e === next ? ' next' : '') + '"><small>' + L.timeRange(e) + '</small><b>' + esc(e.emoji) + ' <span>' + esc(e.title) + '</span></b>' +
         (e.off ? '<em>오늘은 쉬어요</em>'.replace('오늘', tomorrow ? '내일' : '오늘') : e.memo ? '<em>' + esc(e.memo) + '</em>' : '') + '</div>';
     }).join('') + '</div>';
     var row = $('plans').querySelector('.line-up'), el = row.querySelector('.next');

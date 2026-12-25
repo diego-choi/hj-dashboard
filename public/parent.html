@@ -61,7 +61,7 @@
     <section class="block">
       <h2>설정</h2>
       <label>출발 시각<input id="sDepart" type="time" required></label>
-      <label>가는 곳<select id="sPlace"><option>학교</option><option>학원</option><option>유치원</option><option>어린이집</option></select></label>
+      <label>가는 곳<select id="sPlace"><option>학교</option><option>돌봄센터</option><option>학원</option><option>유치원</option><option>어린이집</option></select></label>
       <h2 id="spotTitle" class="gap">우리 동네 날씨</h2>
       <p id="spotNow" class="spot"></p>
       <label>시·도<select id="sRegion"></select></label>
@@ -81,7 +81,7 @@
     <div class="bar"><h2 id="planTitle"></h2><span><button id="planCancel" type="button">취소</button> <button type="submit" class="primary">저장</button></span></div>
     <p id="planError" class="error" role="alert" hidden></p>
     <label>일정<input id="pTitle" type="text" maxlength="14" placeholder="예: 태권도"></label>
-    <label>시각<input id="pTime" type="time" required></label>
+    <div class="times"><label>시작<input id="pTime" type="time" required></label><label>끝 (안 적어도 돼요)<input id="pEnd" type="time"></label></div>
     <label>준비물이나 메모 (안 적어도 돼요)<input id="pMemo" type="text" maxlength="20" placeholder="예: 도복 챙기기"></label>
     <div id="pMore">
       <span class="cap">언제</span>

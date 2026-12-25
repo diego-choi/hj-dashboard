@@ -27,13 +27,13 @@
     }).join('');
     var list = L.eventsFor(s, parse(picked)), rest = L.offOn(s, picked);
     $('planList').innerHTML = (rest ? '<p class="hint">쉬는 날이라 학교 일정은 숨겼어요.</p>' : '') + (list.map(function (e) {
-      return '<div class="row' + (e.off ? ' gone' : '') + '" data-id="' + esc(e.id) + '"><span><b>' + e.time + '</b> ' + esc(e.emoji + ' ' + e.title) + (e.off ? ' <i>쉼</i>' : e.edited ? ' <i>변경</i>' : e.once ? ' <i>하루만</i>' : '') + (e.memo ? '<small>' + esc(e.memo) + '</small>' : '') + '</span><span class="acts">' +
+      return '<div class="row' + (e.off ? ' gone' : '') + '" data-id="' + esc(e.id) + '"><span><b>' + e.time + (e.end ? '~' + e.end : '') + '</b> ' + esc(e.emoji + ' ' + e.title) + (e.off ? ' <i>쉼</i>' : e.edited ? ' <i>변경</i>' : e.once ? ' <i>하루만</i>' : '') + (e.memo ? '<small>' + esc(e.memo) + '</small>' : '') + '</span><span class="acts">' +
         (e.once ? '<button type="button" data-act="plan">수정</button>' : (e.edited ? '<button type="button" data-act="back">원래대로</button>' : '<button type="button" data-act="off">이날 쉼</button>') + (e.off ? '' : '<button type="button" data-act="day">이날만 수정</button>')) + '</span></div>';
     }).join('') || '<p class="hint">이날은 일정이 없어요.</p>');
     var weekly = plans.filter(function (p) { return !p.date; });
     $('weekList').innerHTML = weekly.length ? WEEK.map(function (d) {
       var items = weekly.filter(function (p) { return p.days.indexOf(d) !== -1; }).sort(function (a, b) { return a.time < b.time ? -1 : 1; });
-      return '<div class="week"><b>' + L.DAY_NAMES[d] + '</b><span>' + (items.map(function (p) { return '<button type="button" data-id="' + esc(p.id) + '">' + p.time + ' ' + esc(p.emoji + ' ' + p.title) + '</button>'; }).join('') || '<small>없음</small>') + '</span></div>';
+      return '<div class="week"><b>' + L.DAY_NAMES[d] + '</b><span>' + (items.map(function (p) { return '<button type="button" data-id="' + esc(p.id) + '">' + p.time + (p.end ? '~' + p.end : '') + ' ' + esc(p.emoji + ' ' + p.title) + '</button>'; }).join('') || '<small>없음</small>') + '</span></div>';
     }).join('') : '<p class="hint">학교와 학원을 요일과 함께 한 번만 넣으면 매주 나와요.</p>';
     var later = plans.filter(function (p) { return p.date > keys[6]; });
     if (later.length) $('weekList').innerHTML += '<div class="week"><b>이후</b><span>' + later.map(function (p) { return '<button type="button" data-id="' + esc(p.id) + '">' + esc(L.whenLabel(p, now).replace('만', '') + ' ' + p.emoji + ' ' + p.title) + '</button>'; }).join('') + '</span></div>';
@@ -44,7 +44,7 @@
     var base = plan || { title: '', time: '', memo: '', emoji: '📚', days: [parse(picked).getDay()], date: null, school: false };
     draft = { id: base.id || null, only: only || '', once: !!base.date, days: (base.days || []).slice(), emoji: base.emoji, school: !!base.school };
     $('planTitle').textContent = only ? L.whenLabel({ date: only }, parse(Net.state().today)) + ' 바꾸기' : plan ? '일정 수정' : '일정 추가';
-    $('pTitle').value = base.title; $('pTime').value = base.time; $('pMemo').value = base.memo || '';
+    $('pTitle').value = base.title; $('pTime').value = base.time; $('pEnd').value = base.end || ''; $('pMemo').value = base.memo || '';
     $('pDate').min = Net.state().today; $('pDate').value = base.date || picked;
     $('pMore').hidden = !!only; $('planDelete').hidden = !plan; $('planDelete').className = 'del'; $('planDelete').textContent = '이 일정 삭제';
     $('pDays').innerHTML = WEEK.map(function (d) { return '<button type="button" data-pday="' + d + '">' + L.DAY_NAMES[d] + '</button>'; }).join('');
@@ -92,7 +92,7 @@
   });
   $('planForm').addEventListener('submit', function (e) {
     e.preventDefault();
-    var v = { title: $('pTitle').value, time: $('pTime').value, memo: $('pMemo').value };
+    var v = { title: $('pTitle').value, time: $('pTime').value, end: $('pEnd').value, memo: $('pMemo').value };
     function done() { close(); toast('저장했어요'); }
     if (draft.only) { send({ type: 'editPlan', id: draft.id, date: draft.only, change: v }, done); return; }
     v.id = draft.id; v.emoji = draft.emoji; v.school = draft.school; v.days = draft.once ? [] : draft.days; v.date = draft.once ? $('pDate').value : null;
