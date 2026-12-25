@@ -1,14 +1,17 @@
 'use strict';
 /* 부모 비밀번호와 PIN을 정한다. 입력은 화면에 보이지 않는다. 기존 로그인은 모두 풀린다. */
 const readline = require('node:readline');
+const { Writable } = require('node:stream');
 const { openStore } = require('./store.js');
 const { hash } = require('./auth.js');
 
+// readline은 입력 줄을 다시 그리며 안내 문구까지 지운다. 출력을 버리는 스트림에 연결해 입력도 숨긴다.
 function ask(label) {
   return new Promise((resolve) => {
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+    const output = new Writable({ write(chunk, enc, done) { done(); } });
+    const rl = readline.createInterface({ input: process.stdin, output, terminal: true });
+    rl.on('SIGINT', () => { process.stdout.write('\n'); process.exit(130); });
     process.stdout.write(label);
-    rl._writeToOutput = () => {};
     rl.question('', (v) => { rl.close(); process.stdout.write('\n'); resolve(v); });
   });
 }
