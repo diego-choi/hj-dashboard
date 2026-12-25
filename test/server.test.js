@@ -125,3 +125,21 @@ test('브라우저 첫 설정은 허용한 서버에서 한 번만 된다', asyn
   assert.equal((await c.post('/api/login', { password: PASSWORD })).status, 200);
   await s.stop();
 });
+test('부모는 연결된 기기를 보고 해제할 수 있다', async () => {
+  const s = await start(), { parent, kid } = await devices(s), tab = { 'User-Agent': 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36' };
+  s.time.now += 6 * 60000; await kid.get('/api/state', tab);
+  for (const c of [kid, s.client()]) { assert.equal((await c.get('/api/devices')).status, 401); assert.equal((await c.post('/api/devices/remove', { id: 'x' })).status, 401); }
+  // 이 기능이 생기기 전에 등록한 기기도 나온다.
+  s.store.addSession('f'.repeat(64), 'kid', s.time.now + 1e9, s.time.now);
+  const list = (await parent.get('/api/devices')).data.devices, old = list.find((d) => d.seen === null), now = list.find((d) => d.role === 'kid' && d.seen);
+  assert.equal(list.length, 3); assert.equal(old.name, null); assert.equal(now.name, '안드로이드 태블릿 · Chrome'); assert.equal(now.seen, s.time.now);
+  assert.deepEqual(list.filter((d) => d.mine).map((d) => d.role), ['parent']);
+  assert.ok(!JSON.stringify(list).includes('f'.repeat(17)));
+  assert.equal((await parent.post('/api/devices/remove', { id: list.find((d) => d.mine).id })).status, 400);
+  for (const id of [undefined, '', 'nope', 5]) assert.equal((await parent.post('/api/devices/remove', { id })).data.devices.length, 3);
+  assert.equal((await parent.post('/api/devices/remove', { id: old.id })).data.devices.length, 2);
+  assert.equal((await kid.get('/api/state')).status, 200);
+  await parent.post('/api/devices/remove', { id: now.id });
+  assert.equal((await kid.get('/api/state')).status, 401); assert.equal((await kid.act({ type: 'starter', id: 4 })).status, 401); assert.equal((await parent.get('/api/state')).status, 200);
+  await s.stop();
+});

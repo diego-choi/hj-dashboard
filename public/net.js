@@ -48,6 +48,7 @@
   root.Net = {
     state: function () { return state; },
     onChange: function (fn) { listener = fn; },
+    get: function (url) { return request('GET', url); },
     post: function (url, body) { return request('POST', url, body || {}); },
     act: act, refresh: refresh,
     // 아직 보내지 못한 체크까지 반영한 그날의 체크 목록

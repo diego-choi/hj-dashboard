@@ -19,11 +19,12 @@
   }
   // 오후에는 보통 다음 날 알림을 적으므로 내일을 먼저 고른다.
   function noteDay(now) { return L.dateKey(L.addDays(now, now.getHours() >= 14 ? 1 : 0)); }
-  var shown = '';
+  var shown = '', devicesAt = 0;
   function render() {
     var s = Net.state();
     if (!s || s.role !== 'parent') return;
     $('loginForm').hidden = true; $('parent').hidden = false;
+    if (Date.now() - devicesAt > 60000) loadDevices();
     var sig = JSON.stringify([s.rev, s.today, !!s.plans]);
     if (sig === shown) return;
     shown = sig;
@@ -155,6 +156,24 @@
   });
   $('logout').addEventListener('click', function () { Net.post('/api/logout').then(leave('parent.html'), failed); });
   $('asKid').addEventListener('click', function () { if (sure(this, '한 번 더 눌러 등록')) Net.post('/api/device').then(leave('./'), failed); });
+
+  /* 연결된 기기 */
+  function seenText(t) {
+    if (!t) return '최근에 접속한 기록 없음';
+    var min = Math.floor((Date.now() - t) / 60000);
+    return (min < 10 ? '방금 전' : min < 60 ? min + '분 전' : min < 1440 ? Math.floor(min / 60) + '시간 전' : Math.floor(min / 1440) + '일 전') + ' 사용';
+  }
+  function paintDevices(r) {
+    $('deviceList').innerHTML = r.devices.map(function (d) {
+      return '<div class="row"><span><b>' + (d.role === 'kid' ? '아이용' : '부모') + '</b> ' + esc(d.name || '이전에 등록한 기기') + (d.mine ? ' <i>이 기기</i>' : '') + '<small>' + seenText(d.seen) + '</small></span>' +
+        (d.mine ? '' : '<button type="button" class="del" data-device="' + esc(d.id) + '">해제</button>') + '</div>';
+    }).join('');
+  }
+  function loadDevices() { devicesAt = Date.now(); Net.get('/api/devices').then(paintDevices, function (e) { if (e.status === 401) showLogin(); }); }
+  $('deviceList').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-device]');
+    if (b && sure(b, '한 번 더 눌러 해제')) Net.post('/api/devices/remove', { id: b.getAttribute('data-device') }).then(function (r) { devicesAt = Date.now(); paintDevices(r); toast('해제했어요'); }, failed);
+  });
 
   /* 할 일 입력 */
   var draft = null, saving = false;

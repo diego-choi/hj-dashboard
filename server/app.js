@@ -35,9 +35,27 @@ function loadStatic() {
   return files;
 }
 
+// 부모가 기기를 알아볼 만큼만 적는다. 태블릿은 데스크톱 모드에서 컴퓨터처럼 알려 오기도 한다.
+function deviceName(ua = '') {
+  const kind = [[/iPad/, 'iPad'], [/iPhone/, 'iPhone'], [/Android.*Mobile/, '안드로이드 휴대폰'], [/Android/, '안드로이드 태블릿'], [/Macintosh/, 'Mac 또는 iPad'], [/Windows/, 'Windows PC'], [/Linux|CrOS/, '태블릿 또는 컴퓨터']].find((x) => x[0].test(ua));
+  const app = [[/SamsungBrowser/, '삼성 인터넷'], [/Edg/, 'Edge'], [/Chrome|CriOS/, 'Chrome'], [/Firefox|FxiOS/, 'Firefox'], [/Safari/, 'Safari']].find((x) => x[0].test(ua));
+  return (kind ? kind[1] : '알 수 없는 기기') + (app ? ' · ' + app[1] : '');
+}
+
 function createApp(store, { clock = Date.now, allowSetup = false } = {}) {
   const files = loadStatic();
   const loginLimit = A.limiter(10, 15 * MIN, clock), pinLimit = A.limiter(5, 5 * MIN, clock);
+  const touched = new Map();
+  // 마지막으로 쓴 때를 5분에 한 번만 적는다.
+  function touch(req, who) {
+    for (const s of Object.values(who)) {
+      if (clock() - (touched.get(s.hash) || 0) < 5 * MIN) continue;
+      touched.set(s.hash, clock());
+      store.touchDevice(s.hash, deviceName(req.headers['user-agent']), clock());
+    }
+  }
+  const mine = (who, hash) => Object.values(who).some((s) => s.hash === hash);
+  const deviceList = (who) => store.devices(clock()).map((d) => ({ id: d.hash.slice(0, 16), role: d.role, name: d.name, seen: d.seen, mine: mine(who, d.hash) }));
 
   function send(res, status, data, headers = {}) {
     const body = data === undefined ? '' : JSON.stringify(data);
@@ -81,6 +99,7 @@ function createApp(store, { clock = Date.now, allowSetup = false } = {}) {
 
   async function api(req, res, url) {
     const who = sessions(req);
+    touch(req, who);
     if (req.method === 'GET' && url.pathname === '/api/state') {
       if (!who.parent && !who.kid) return send(res, 401, { error: '로그인이 필요해요.', setup: needsSetup() });
       const headers = {};
@@ -94,6 +113,10 @@ function createApp(store, { clock = Date.now, allowSetup = false } = {}) {
     if (req.method === 'GET' && url.pathname === '/api/backup') {
       if (!who.parent) return send(res, 401, { error: '로그인이 필요해요.' });
       return send(res, 200, store.state(), { 'Content-Disposition': 'attachment; filename="hj-dashboard-backup.json"' });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/devices') {
+      if (!who.parent) return send(res, 401, { error: '로그인이 필요해요.' });
+      return send(res, 200, { devices: deviceList(who) });
     }
     if (req.method !== 'POST') return send(res, 404, { error: '없는 주소예요.' });
     if (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) return send(res, 403, { error: '허용되지 않은 요청이에요.' });
@@ -127,6 +150,13 @@ function createApp(store, { clock = Date.now, allowSetup = false } = {}) {
       store.dropSession(who.parent.hash);
       if (who.kid) store.dropSession(who.kid.hash);
       return send(res, 200, { ok: true }, { 'Set-Cookie': [open('kid', KID_MS), cookie('parent', '', 0)] });
+    }
+    if (url.pathname === '/api/devices/remove') {
+      if (!who.parent) return send(res, 401, { error: '로그인이 필요해요.' });
+      const d = store.devices(clock()).find((x) => x.hash.slice(0, 16) === body.id);
+      if (d && mine(who, d.hash)) return send(res, 400, { error: '지금 쓰는 기기는 해제할 수 없어요. 로그아웃을 눌러 주세요.' });
+      if (d) { store.dropSession(d.hash); touched.delete(d.hash); }
+      return send(res, 200, { devices: deviceList(who) });
     }
     if (url.pathname === '/api/action') {
       if (!who.parent && !who.kid) return send(res, 401, { error: '로그인이 필요해요.' });
