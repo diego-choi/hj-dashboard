@@ -21,14 +21,14 @@
   function defaults() {
     var weekdays = [1, 2, 3, 4, 5];
     return {
-      version: 1,
+      version: 2,
       tasks: [
         { id: 't1', title: '세수·양치', poke: 7, emoji: '🧼', days: weekdays.slice(), date: null },
         { id: 't2', title: '옷 입기', poke: 133, emoji: '👕', days: weekdays.slice(), date: null },
         { id: 't3', title: '아침 먹기', poke: 143, emoji: '🍚', days: weekdays.slice(), date: null },
         { id: 't4', title: '가방 챙기기', poke: 4, emoji: '🎒', days: weekdays.slice(), date: null }
       ],
-      settings: { depart: '08:50', place: '유치원', city: '' },
+      settings: { depart: '08:50', place: '학교', city: '' },
       checks: { date: '', ids: [] }
     };
   }
@@ -42,7 +42,7 @@
     var s = raw.settings || {};
     var c = raw.checks || {};
     return {
-      version: 1,
+      version: 2,
       tasks: raw.tasks.filter(function (t) {
         return t && t.id && typeof t.title === 'string' && (t.date || Array.isArray(t.days));
       }).map(function (t) {
@@ -53,7 +53,8 @@
       }),
       settings: {
         depart: isTime(s.depart) ? s.depart : base.settings.depart,
-        place: s.place || base.settings.place,
+        // 1판의 기본값이 유치원이었으므로 한 번만 학교로 바꾼다. 이후 직접 고른 값은 유지한다.
+        place: (raw.version === 2 && s.place) || base.settings.place,
         city: s.city || ''
       },
       checks: { date: c.date || '', ids: Array.isArray(c.ids) ? c.ids : [] }

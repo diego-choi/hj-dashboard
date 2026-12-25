@@ -1,5 +1,5 @@
 /* 앱 파일을 고치면 VERSION을 올린다. 새 버전은 앱을 다음에 열 때 적용된다. */
-var VERSION = 'app-v2', SPRITES = 'sprites-v1';
+var VERSION = 'app-v3', SPRITES = 'sprites-v1';
 var FILES = ['./', 'index.html', 'style.css', 'logic.js', 'art.js', 'app.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-512.png'];
 var SPRITE_BASE = 'https://raw.githubusercontent.com/PokeAPI/sprites/';
 

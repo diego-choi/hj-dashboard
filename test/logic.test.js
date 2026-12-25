@@ -46,6 +46,13 @@ test('깨진 저장값을 정리한다', function () {
   var s = L.normalize({ tasks: [null, { id: 1, title: 'a', days: [1] }, { id: 2 }], settings: { depart: '99:99' }, checks: 3 });
   assert.equal(s.tasks.length, 1); assert.equal(s.settings.depart, '08:50'); assert.deepEqual(s.checks.ids, []);
 });
+test('1판 설정은 학교로 옮기고 이후 고른 값은 유지한다', function () {
+  var old = L.defaults(); old.version = 1; old.settings.place = '유치원'; old.settings.depart = '08:20';
+  var s = L.normalize(old);
+  assert.equal(s.settings.place, '학교'); assert.equal(s.settings.depart, '08:20'); assert.equal(s.tasks.length, 4);
+  s.settings.place = '유치원';
+  assert.equal(L.normalize(s).settings.place, '유치원');
+});
 test('미세먼지는 더 나쁜 쪽 등급', function () {
   assert.equal(L.dust(20, 10).label, '좋음'); assert.equal(L.dust(20, 40).label, '나쁨'); assert.equal(L.dust(undefined, 1), null);
 });
