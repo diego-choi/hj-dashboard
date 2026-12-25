@@ -18,6 +18,8 @@ const parseDay = (key) => { const [y, m, d] = key.split('-').map(Number); return
 const isDay = (key) => typeof key === 'string' && /^\d{4}-\d\d-\d\d$/.test(key) && L.dateKey(parseDay(key)) === key;
 const inWindow = (key, now) => isDay(key) && key <= L.dateKey(now) && key >= L.dateKey(L.addDays(now, -KEEP_DAYS));
 const confirmedCount = (s) => Object.values(s.days).filter((v) => v === 'confirmed').length;
+// 포켓몬별로 함께 보낸 날 수. 이 기능이 없던 때 저장한 상태라면 지금까지의 날을 파트너와 보낸 것으로 본다.
+const bondOf = (s) => s.bond || (s.partner ? { [s.partner]: confirmedCount(s) } : {});
 
 function recompute(s, key) {
   if (s.days[key] === 'confirmed') return;
@@ -29,6 +31,7 @@ function recompute(s, key) {
 
 function confirmDay(s, key) {
   s.days[key] = 'confirmed';
+  if (s.partner) s.bond[s.partner] = (s.bond[s.partner] || 0) + 1;
   // 이미 가진 볼로 도감이 완성되면 쓸 곳 없는 볼은 더 주지 않는다.
   if (Object.keys(s.owned).length + s.balls.length >= TOTAL) return;
   const n = confirmedCount(s);
@@ -53,15 +56,14 @@ function cleanTask(input, now) {
   const t = input || {};
   const title = typeof t.title === 'string' ? t.title.trim() : '';
   if (!title || title.length > 14) fail('할 일을 1~14자로 적어 주세요.');
-  if (!Dex.get(t.poke)) fail('포켓몬을 골라 주세요.');
   if (typeof t.emoji !== 'string' || !t.emoji || t.emoji.length > 8) fail('작은 그림을 골라 주세요.');
   if (t.date) {
     if (!isDay(t.date) || t.date < L.dateKey(now)) fail('오늘이나 그 이후 날짜를 골라 주세요.');
-    return { title, poke: t.poke, emoji: t.emoji, days: [], date: t.date };
+    return { title, emoji: t.emoji, days: [], date: t.date };
   }
   const days = Array.isArray(t.days) ? [0, 1, 2, 3, 4, 5, 6].filter((d) => t.days.includes(d)) : [];
   if (!days.length) fail('요일을 하나 이상 골라 주세요.');
-  return { title, poke: t.poke, emoji: t.emoji, days, date: null };
+  return { title, emoji: t.emoji, days, date: null };
 }
 
 function useBall(s) {
@@ -83,6 +85,7 @@ const ACTIONS = {
     if (Object.keys(s.owned).length) fail('이미 파트너가 있어요.', 409);
     if (!Dex.STARTERS.includes(a.id)) fail('고를 수 없는 포켓몬이에요.');
     s.owned[a.id] = L.dateKey(ctx.now); s.partner = a.id;
+    s.bond[a.id] = confirmedCount(s); // 파트너를 고르기 전에 확인받은 날도 쳐 준다.
   },
   meet(s, a, ctx) {
     const ball = useBall(s);
@@ -100,6 +103,7 @@ const ACTIONS = {
     useBall(s);
     if (!Dex.evolutions(s.owned).some((e) => e.from === a.from && e.to === a.to)) fail('진화할 수 없어요.', 409);
     s.balls.shift(); s.owned[a.to] = L.dateKey(ctx.now);
+    s.bond[a.to] = s.bond[a.from] || 0; // 진화해도 레벨은 이어진다.
     if (s.partner === a.from) s.partner = a.to;
   },
   partner(s, a) {
@@ -174,6 +178,7 @@ function apply(state, action, { now, parent = false, rand = Math.random }) {
   if (!own(ACTIONS) && !own(PARENT_ACTIONS)) fail('알 수 없는 요청이에요.');
   if (own(PARENT_ACTIONS) && !parent) fail('부모님만 할 수 있어요.', 403);
   const s = structuredClone(state);
+  s.bond = bondOf(s);
   s.notes = s.notes || []; // 알림 기능이 없던 때 저장한 상태
   if (!s.since) s.since = L.dateKey(now); // 앱을 쓰기 시작한 날. 그 전날에는 볼을 주지 않는다.
   (ACTIONS[type] || PARENT_ACTIONS[type])(s, action, { now, rand });
@@ -196,7 +201,7 @@ function view(s, now) {
   return {
     rev: s.rev, today: L.dateKey(now), tasks: s.tasks, settings: s.settings, checks: s.checks, notes: s.notes || [],
     pending: Object.keys(s.days).filter((k) => s.days[k] === 'pending').sort(), recent,
-    confirmed: confirmedCount(s), balls: s.balls, owned: s.owned, partner: s.partner,
+    confirmed: confirmedCount(s), balls: s.balls, owned: s.owned, partner: s.partner, bond: bondOf(s),
     canMeet: s.balls.length ? meetPool(s, s.balls[0].type).length > 0 : false
   };
 }

@@ -23,10 +23,10 @@
     return {
       version: 2,
       tasks: [
-        { id: 't1', title: '세수·양치', poke: 7, emoji: '🧼', days: weekdays.slice(), date: null },
-        { id: 't2', title: '옷 입기', poke: 133, emoji: '👕', days: weekdays.slice(), date: null },
-        { id: 't3', title: '아침 먹기', poke: 143, emoji: '🍚', days: weekdays.slice(), date: null },
-        { id: 't4', title: '가방 챙기기', poke: 4, emoji: '🎒', days: weekdays.slice(), date: null }
+        { id: 't1', title: '세수·양치', emoji: '🧼', days: weekdays.slice(), date: null },
+        { id: 't2', title: '옷 입기', emoji: '👕', days: weekdays.slice(), date: null },
+        { id: 't3', title: '아침 먹기', emoji: '🍚', days: weekdays.slice(), date: null },
+        { id: 't4', title: '가방 챙기기', emoji: '🎒', days: weekdays.slice(), date: null }
       ],
       settings: { depart: '08:50', place: '학교', spot: null }
     };

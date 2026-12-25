@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var SPRITES = 'sprites-v1', PIN_LENGTH = 4;
+  var SPRITES = 'sprites-v1', PIN_LENGTH = 4, MAX_LEVEL = 100, LEVEL_KEY = 'pokedex-level';
   var L = window.Logic, A = window.Art, Dex = window.Dex, Net = window.Net, Play = window.Play, UI = window.UI, $ = UI.$, esc = UI.esc, img = UI.img, toast = UI.toast;
 
   /* 포켓몬 이미지를 미리 받아 두어 오프라인에서도 보이게 한다. */
@@ -15,7 +15,7 @@
   }
   var warmed = '';
   function warmAll(state) {
-    var ids = Object.keys(state.owned).concat(state.tasks.map(function (t) { return t.poke; }), Dex.STARTERS, 143);
+    var ids = Object.keys(state.owned).concat(Dex.STARTERS);
     if (warmed === ids.join()) return;
     warmed = ids.join();
     warm([A.moving(state.partner || 25)].concat(ids.map(A.big), Dex.all.map(function (p) { return A.small(p.id); }), ['normal', 'super', 'master'].map(A.ball)));
@@ -28,11 +28,12 @@
     last[name] = value;
     return true;
   }
+  function levelOf(s) { return Math.min(MAX_LEVEL, 1 + ((s.bond || {})[s.partner] || 0)); }
   // 서버 상태에 아직 보내지 못한 오늘 체크를 얹은 화면용 상태
   function current(now) {
     var s = Net.state(), day = L.dateKey(now), checks = {};
     checks[day] = Net.checks(day);
-    return { tasks: s.tasks, settings: s.settings, partner: s.partner, balls: s.balls, pending: s.pending, recent: s.recent, notes: (s.notes || []).filter(function (n) { return n.date === day; }), checks: checks };
+    return { tasks: s.tasks, settings: s.settings, partner: s.partner, level: levelOf(s), confirmed: s.confirmed, owned: s.owned, balls: s.balls, pending: s.pending, recent: s.recent, notes: (s.notes || []).filter(function (n) { return n.date === day; }), checks: checks };
   }
 
   function render() {
@@ -53,10 +54,10 @@
     if (!Net.state()) return;
     var state = current(now);
     window.Weather.setSpot(state.settings.spot);
-    if (changed('partner', state.partner)) $('walkerImg').src = A.moving(state.partner || 25);
     $('dexCount').textContent = Object.keys(Net.state().owned).length;
     renderTrip(state, now);
     renderNotes(state.notes);
+    renderBuddy(state, now);
     renderReward(state, now);
     renderCards(state, now);
   }
@@ -75,13 +76,66 @@
     $('countLabel').textContent = c[0];
     $('countText').innerHTML = c[1];
     $('count').className = c[2];
-    var pct = p.total ? Math.round(p.done / p.total * 100) : 0;
-    $('fill').style.width = pct + '%';
-    $('walker').style.left = Math.max(6, pct) + '%';
-    $('walker').className = pct > 50 ? 'flip' : '';
-    $('cheer').textContent = !p.total ? '푹 쉬자!' : !p.left ? '준비 끝!' : !p.done ? '하나씩 해보자!' : p.left === 1 ? '마지막 하나!' : p.left + '개 남았어! 힘내!';
     $('departText').textContent = p.total ? '출발 ' + L.timeLabel(state.settings.depart) : '';
   }
+
+  /* 파트너 상태창: 할 일을 체크하면 EXP가 차고, 부모님이 확인하면 레벨이 오른다. */
+  var petLine = '', petUntil = 0;
+  function speak(line) { petLine = line; petUntil = Date.now() + 3500; }
+  function isConfirmed(state, day) { return state.recent.some(function (r) { return r.date === day && r.status === 'confirmed'; }); }
+  function mood(state, p, ok) {
+    if (!state.partner) return '나를 골라 줄래?';
+    if (!p.total) return '오늘은 푹 쉬자… 💤';
+    if (ok) return '오늘도 고마워! 최고야!';
+    if (!p.left) return '와, 다 했다! 배불러!';
+    if (!p.done) return '배고파… 같이 시작하자!';
+    return p.left === 1 ? '마지막 하나만 더!' : p.left + '개 남았어! 힘내!';
+  }
+  function stamps(state) {
+    // 볼은 도감을 다 채울 때까지만 나온다.
+    if (Object.keys(state.owned).length + state.balls.length >= Dex.all.length) return '';
+    var got = state.confirmed % 5, end = state.confirmed - got + 5, type = end % 25 ? 'super' : 'master', html = '';
+    for (var i = 1; i <= 5; i++) html += '<i class="' + (i <= got ? 'on' : '') + '">' + (i === 5 ? img(A.ball(type), '⭐️') : i <= got ? '✓' : i) + '</i>';
+    return '<small>' + Play.BALL[type] + '까지 <b>' + (5 - got) + '일</b></small><div>' + html + '</div>';
+  }
+  function renderBuddy(state, now) {
+    var p = L.progress(state, now), ok = isConfirmed(state, L.dateKey(now)), id = state.partner;
+    var line = Date.now() < petUntil ? petLine : mood(state, p, ok);
+    if (changed('say', line)) $('say').textContent = line;
+    if (changed('mon', id)) {
+      $('mon').innerHTML = id ? img(A.moving(id), Dex.get(id).name) : img(A.ball('normal'), '🥚');
+      $('monName').textContent = id ? Dex.get(id).name : '???';
+    }
+    if (!changed('buddy', JSON.stringify([p, ok, id, state.level, state.confirmed, state.balls.length, Object.keys(state.owned).length]))) return;
+    var top = state.level === MAX_LEVEL;
+    $('level').textContent = id ? 'Lv. ' + state.level : '';
+    $('fill').style.width = (p.total ? Math.round(p.done / p.total * 100) : 0) + '%';
+    $('stage').className = !p.total ? 'rest' : !p.left ? 'happy' : '';
+    $('expText').textContent = !p.total ? '' : ok ? (top ? '최고 레벨이에요!' : '오늘 레벨 업 완료!') : !p.left ? '부모님이 확인하면 레벨 업!' : '할 일을 ' + p.left + '개 더 하면 가득 차요';
+    $('stamps').innerHTML = stamps(state);
+    if (id) levelUp(id, state.level);
+  }
+  // 휴대폰에서 확인한 경우에도 아이가 화면을 볼 때 한 번 알려 준다.
+  function levelUp(id, level) {
+    var seen = null;
+    try { seen = JSON.parse(localStorage.getItem(LEVEL_KEY)); } catch (e) { /* 처음으로 본다 */ }
+    if (seen && seen.id === id && seen.level === level) return;
+    try { localStorage.setItem(LEVEL_KEY, JSON.stringify({ id: id, level: level })); } catch (e) { return; }
+    if (!seen || seen.id !== id || level < seen.level) return;
+    toast('🎉 레벨 업! ' + UI.josa(Dex.get(id).name, '이', '가') + ' Lv. ' + level + '이 되었어요!');
+    cheer('LEVEL UP!');
+  }
+  function cheer(text) {
+    $('mon').className = ''; $('plus').className = ''; void $('mon').offsetWidth;
+    $('mon').className = 'joy'; $('plus').textContent = text; $('plus').className = 'up';
+  }
+  var PET = ['헤헤, 간지러워!', '좋아! 더 놀자!', '너랑 있으면 신나!', '오늘도 같이 힘내자!'], petCount = 0;
+  $('stage').addEventListener('click', function () {
+    var s = Net.state();
+    if (!s) return;
+    if (!s.partner) { Play.start(); return; }
+    speak(PET[petCount++ % PET.length]); cheer('💗'); render();
+  });
 
   function renderNotes(notes) {
     if (!changed('notes', JSON.stringify(notes))) return;
@@ -91,10 +145,9 @@
 
   function renderReward(state, now) {
     var today = L.dateKey(now), p = L.progress(state, now);
-    var confirmed = state.recent.some(function (r) { return r.date === today && r.status === 'confirmed'; });
     // 오프라인에서 마친 오늘도 바로 확인 대기로 보여 준다.
     var wait = state.pending.filter(function (d) { return d !== today; });
-    if (p.total && !p.left && !confirmed) wait.push(today);
+    if (p.total && !p.left && !isConfirmed(state, today)) wait.push(today);
     if (!changed('reward', JSON.stringify([wait, state.balls, !state.partner]))) return;
     var html = '';
     if (!state.partner) html += '<button type="button" id="useBall" class="go">🎁 첫 파트너 고르기</button>';
@@ -110,18 +163,13 @@
     var list = L.tasksFor(state, now), ids = state.checks[L.dateKey(now)] || [], n = list.length;
     if (!changed('cards', JSON.stringify([list, ids]))) return;
     var box = $('cards');
-    if (!n) { box.className = ''; box.style.gridTemplateColumns = ''; box.innerHTML = '<div class="empty">' + img(A.big(143), '😴') + '오늘은 할 일이 없어요</div>'; return; }
-    var wide = window.innerWidth > window.innerHeight;
-    var cols = wide ? (n <= 4 ? Math.max(n, 2) : n <= 6 ? 3 : n <= 8 ? 4 : 5) : (n <= 8 ? 2 : 3);
-    box.className = n > cols * (wide ? 1 : 2) ? 'dense' : '';
-    box.style.gridTemplateColumns = 'repeat(' + cols + ', minmax(0, 1fr))';
+    if (!n) { box.innerHTML = '<div class="empty">🎈 오늘은 할 일이 없어요</div>'; return; }
     var next = list.filter(function (t) { return ids.indexOf(t.id) === -1; })[0];
     box.innerHTML = list.map(function (t, i) {
       var done = ids.indexOf(t.id) !== -1, turn = t === next;
       return '<button type="button" class="card' + (done ? ' done' : turn ? ' now' : '') + '" data-id="' + esc(t.id) + '" aria-pressed="' + done + '">' +
-        '<span class="num">' + (i + 1) + '</span>' + (turn ? '<span class="turn">지금 할 차례!</span>' : '') +
-        '<span class="pic">' + img(A.big(t.poke), esc(t.emoji)) + '</span>' +
-        '<span class="name">' + esc(t.emoji) + ' ' + esc(t.title) + '</span>' + (done ? '<span class="check"></span>' : '') + '</button>';
+        '<span class="num">' + (i + 1) + '</span><span class="emo" aria-hidden="true">' + esc(t.emoji) + '</span><span class="name">' + esc(t.title) + '</span>' +
+        (turn ? '<span class="turn">지금 할 차례</span>' : '') + '<span class="check"></span></button>';
     }).join('');
   }
 
@@ -129,9 +177,11 @@
     var card = e.target.closest('.card');
     if (!card) return;
     var now = new Date(), id = card.getAttribute('data-id'), day = L.dateKey(now), on = Net.checks(day).indexOf(id) === -1;
-    Net.check(day, id, on); render();
+    Net.check(day, id, on);
+    if (on && Net.state().partner) { speak(['냠냠! 힘이 난다!', '우와, 잘했어!', '좋았어! 다음은 뭐야?'][petCount++ % 3]); cheer('+EXP'); }
+    if (!on) petUntil = 0;
+    render();
     if (!on) return;
-    $('walkerImg').classList.remove('joy'); void $('walkerImg').offsetWidth; $('walkerImg').classList.add('joy');
     if (!L.progress(current(now), now).left) party();
   });
   $('reward').addEventListener('click', function (e) { if (e.target.closest('#useBall')) Play.start(); });
@@ -144,7 +194,7 @@
       bits += '<i style="left:' + Math.round(Math.random() * 100) + '%;background:' + colors[i % 5] + ';animation-delay:-' + (Math.random() * 3).toFixed(2) + 's"></i>';
     }
     $('confetti').innerHTML = bits;
-    $('partyPokes').innerHTML = L.tasksFor(Net.state(), now).slice(0, 4).map(function (t) { return img(A.big(t.poke), esc(t.emoji)); }).join('');
+    $('partyPokes').innerHTML = Net.state().partner ? img(A.big(Net.state().partner), '🎉') : '';
     $('partyText').textContent = '부모님께 보여 드리고 확인받아요!' + (min > 0 ? ' 출발까지 ' + L.duration(min) + ' 남았어요' : '');
     $('party').hidden = false;
     clearTimeout(partyTimer);
@@ -220,7 +270,7 @@
   setInterval(render, 1000);
   setInterval(function () { if (!document.hidden && $('login').hidden) sync(); }, 10000);
   setInterval(function () { window.Weather.update(); window.Weather.render(); }, 300000);
-  window.addEventListener('resize', function () { last.cards = null; render(); });
+  window.addEventListener('resize', function () { render(); });
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;
     render(); window.Weather.update();

@@ -78,12 +78,12 @@ test('5일째 슈퍼볼, 25일째 마스터볼, 어떻게 골라도 150일에 �
   }
 });
 test('할 일 입력을 검사하고 오늘 상태를 다시 계산한다', () => {
-  let s = checkAll(G.create()); const ok = { title: ' 물통 ', poke: 7, emoji: '💧', days: [1, 1, 9], date: null };
+  let s = checkAll(G.create()); const ok = { title: ' 물통 ', emoji: '💧', days: [1, 1, 9], date: null };
   s = run(s, { type: 'saveTask', task: ok });
-  assert.deepEqual(s.tasks[4], { id: 'n1', title: '물통', poke: 7, emoji: '💧', days: [1], date: null });
+  assert.deepEqual(s.tasks[4], { id: 'n1', title: '물통', emoji: '💧', days: [1], date: null });
   assert.equal(G.view(s, MON).pending.length, 0);
   assert.equal(G.view(run(s, { type: 'deleteTask', id: 'n1' }), MON).pending.length, 1);
-  for (const bad of [{ title: '' }, { title: 'a'.repeat(15) }, { poke: 999 }, { days: [] }, { date: '2026-12-27' }, { date: '2026-02-31' }, { emoji: '' }]) assert.throws(() => run(s, { type: 'saveTask', task: { ...ok, ...bad } }));
+  for (const bad of [{ title: '' }, { title: 'a'.repeat(15) }, { days: [] }, { date: '2026-12-27' }, { date: '2026-02-31' }, { emoji: '' }]) assert.throws(() => run(s, { type: 'saveTask', task: { ...ok, ...bad } }));
   for (const type of ['', 'constructor', '__proto__', 'toString']) assert.throws(() => run(s, { type }), /알 수 없는/);
   assert.throws(() => run(run(s, { type: 'starter', id: 1 }), { type: 'partner', id: 'constructor' }));
 });
@@ -110,4 +110,18 @@ test('동네 위치는 우리나라 안에서 약 1km 단위로만 저장한다'
   assert.deepEqual(set({ name: '우리 동네', lat: 37.123456, lon: 127.98765 }), { name: '우리 동네', lat: 37.12, lon: 127.99 });
   assert.equal(set(null), null); assert.equal(set(undefined), null);
   for (const bad of [{ name: 'a', lat: 51, lon: 0 }, { name: '', lat: 37, lon: 127 }, { name: 'a', lat: '37', lon: 127 }, { name: 'a' }, 'x']) assert.throws(() => set(bad));
+});
+test('확인받은 날마다 파트너가 자라고, 진화해도 이어진다', () => {
+  let s = run(everyDay(), { type: 'starter', id: 4 });
+  const next = (n) => { const now = day(n); s = run(checkAll(s, now), { type: 'confirm', date: L.dateKey(now) }, now); };
+  next(0); next(1); assert.deepEqual(s.bond, { 4: 2 });
+  s = run(s, { type: 'evolve', from: 4, to: 5 }, day(1)); next(2);
+  assert.deepEqual(G.view(s, day(2)).bond, { 4: 2, 5: 3 });
+  // 기능이 없던 때의 상태
+  const old = structuredClone(s); delete old.bond;
+  assert.deepEqual(G.view(old, day(2)).bond, { 5: 3 });
+  assert.deepEqual(run(old, { type: 'partner', id: 4 }, day(2)).bond, { 5: 3 });
+  // 확인을 먼저 받고 파트너를 고른 경우
+  s = run(run(checkAll(G.create()), { type: 'confirm', date: '2026-12-28' }), { type: 'starter', id: 1 });
+  assert.deepEqual(s.bond, { 1: 1 });
 });

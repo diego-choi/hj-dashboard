@@ -54,7 +54,7 @@
     $('sOff').hidden = !spot;
     var tasks = s.tasks.filter(function (t) { return !t.date || t.date >= s.today; });
     $('list').innerHTML = tasks.map(function (t, i) {
-      return '<li data-id="' + esc(t.id) + '"><img src="' + A.small(t.poke) + '" alt="" crossorigin="anonymous"><div class="txt">' + esc(t.emoji + ' ' + t.title) + '<small>' + esc(L.whenLabel(t, now)) + '</small></div><span class="acts">' +
+      return '<li data-id="' + esc(t.id) + '"><span class="emo" aria-hidden="true">' + esc(t.emoji) + '</span><div class="txt">' + esc(t.title) + '<small>' + esc(L.whenLabel(t, now)) + '</small></div><span class="acts">' +
         '<button type="button" data-act="up" aria-label="위로"' + (i ? '' : ' disabled') + '>▲</button>' +
         '<button type="button" data-act="down" aria-label="아래로"' + (i < tasks.length - 1 ? '' : ' disabled') + '>▼</button>' +
         '<button type="button" data-act="edit">수정</button><button type="button" data-act="del" class="del">삭제</button></span></li>';
@@ -134,17 +134,14 @@
   function openForm(task) {
     var now = new Date();
     draft = task
-      ? { id: task.id, once: !!task.date, days: task.days.slice(), emoji: task.emoji, poke: task.poke }
-      : { id: null, once: false, days: [1, 2, 3, 4, 5], emoji: '⭐️', poke: 25 };
+      ? { id: task.id, once: !!task.date, days: task.days.slice(), emoji: task.emoji }
+      : { id: null, once: false, days: [1, 2, 3, 4, 5], emoji: '⭐️' };
     $('formTitle').textContent = task ? '할 일 수정' : '할 일 추가';
     $('fTitle').value = task ? task.title : '';
     $('fDate').min = L.dateKey(now);
     $('fDate').value = task && task.date ? task.date : L.dateKey(L.addDays(now, 1));
     $('fDays').innerHTML = [1, 2, 3, 4, 5, 6, 0].map(function (d) { return '<button type="button" data-day="' + d + '">' + L.DAY_NAMES[d] + '</button>'; }).join('');
     $('fEmoji').innerHTML = A.EMOJI.map(function (x) { return '<button type="button" data-emoji="' + x + '">' + x + '</button>'; }).join('');
-    $('fPoke').innerHTML = Dex.all.map(function (p) {
-      return '<button type="button" data-poke="' + p.id + '"><img src="' + A.small(p.id) + '" alt="" crossorigin="anonymous">' + p.name + '</button>';
-    }).join('');
     $('error').hidden = true; $('sheet').hidden = false; $('sheet').scrollTop = 0;
     paintForm();
   }
@@ -158,7 +155,6 @@
     mark('data-mode', function (v) { return (v === 'once') === draft.once; });
     mark('data-day', function (v) { return draft.days.indexOf(+v) !== -1; });
     mark('data-emoji', function (v) { return v === draft.emoji; });
-    mark('data-poke', function (v) { return +v === draft.poke; });
     $('fDays').hidden = draft.once; $('fDate').hidden = !draft.once;
   }
   $('form').addEventListener('click', function (e) {
@@ -169,7 +165,6 @@
       var i = draft.days.indexOf(+v);
       if (i === -1) draft.days.push(+v); else draft.days.splice(i, 1);
     } else if ((v = b.getAttribute('data-emoji'))) draft.emoji = v;
-    else if ((v = b.getAttribute('data-poke'))) draft.poke = +v;
     else return;
     paintForm();
   });
@@ -183,7 +178,7 @@
     else if (draft.once && (!date || date < L.dateKey(new Date()))) error = '오늘이나 그 이후 날짜를 골라 주세요.';
     else if (!draft.once && !draft.days.length) error = '요일을 하나 이상 골라 주세요.';
     if (error) { $('error').textContent = error; $('error').hidden = false; $('sheet').scrollTop = 0; return; }
-    var task = { id: draft.id, title: title, poke: draft.poke, emoji: draft.emoji, days: draft.once ? [] : draft.days, date: draft.once ? date : null };
+    var task = { id: draft.id, title: title, emoji: draft.emoji, days: draft.once ? [] : draft.days, date: draft.once ? date : null };
     if (saving) return;
     saving = true;
     Net.act({ type: 'saveTask', task: task }).then(function () { saving = false; closeForm(); }, function (err) { saving = false; $('error').textContent = err.message; $('error').hidden = false; $('sheet').scrollTop = 0; });
