@@ -20,7 +20,7 @@ function ask(label) {
   const password = await ask('부모 비밀번호 (10자 이상): ');
   if (password.length < 10 || password.length > 200) throw new Error('비밀번호는 10자 이상이어야 합니다.');
   if (await ask('한 번 더: ') !== password) throw new Error('두 비밀번호가 다릅니다.');
-  const pin = await ask('아이 iPad에서 확인할 때 쓸 PIN (숫자 4자리): ');
+  const pin = await ask('아이 태블릿에서 확인할 때 쓸 PIN (숫자 4자리): ');
   if (!/^\d{4}$/.test(pin)) throw new Error('PIN은 숫자 4자리여야 합니다.');
   const store = openStore(process.env.DB_FILE || 'data.db');
   store.set('secrets', { password: await hash(password), pin: await hash(pin) });
