@@ -197,9 +197,9 @@
     for (var i = start; i < Math.min(start + 5, d.time.length); i++) {
       var p = d.time[i].split('-'), day = new Date(+p[0], +p[1] - 1, +p[2]).getDay();
       html += '<div class="day">' + (i === start ? '오늘' : L.DAY_NAMES[day]) + '<span class="ico">' + L.weatherIcon(d.weather_code[i]) + '</span>' +
-        Math.round(d.temperature_2m_max[i]) + '° / ' + Math.round(d.temperature_2m_min[i]) + '°<small>비·눈 ' + (d.precipitation_probability_max[i] || 0) + '%</small></div>';
+        Math.round(d.temperature_2m_max[i]) + '° / ' + Math.round(d.temperature_2m_min[i]) + '°<small>비·눈 ' + (Math.round(+d.precipitation_probability_max[i]) || 0) + '%</small></div>';
     }
-    html += '<div class="tip">' + L.outfit(Math.round(d.temperature_2m_min[start]), d.precipitation_probability_max[start] || 0, dust ? dust.level : 0) + '</div>';
+    html += '<div class="tip">' + L.outfit(Math.round(d.temperature_2m_min[start]), Math.round(+d.precipitation_probability_max[start]) || 0, dust ? dust.level : 0) + '</div>';
     box.innerHTML = html;
   }
 
