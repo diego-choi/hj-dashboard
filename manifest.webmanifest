@@ -1,0 +1,14 @@
+{
+  "name": "등원 준비",
+  "short_name": "등원 준비",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#dbe8fb",
+  "theme_color": "#8fb8ee",
+  "icons": [
+    { "src": "icons/icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
