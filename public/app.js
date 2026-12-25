@@ -33,7 +33,7 @@
   function current(now) {
     var s = Net.state(), day = L.dateKey(now), checks = {};
     checks[day] = Net.checks(day);
-    return { tasks: s.tasks, offs: s.offs, off: L.offOn(s, day), settings: s.settings, partner: s.partner, level: levelOf(s), confirmed: s.confirmed, owned: s.owned, balls: s.balls, pending: s.pending, recent: s.recent, notes: (s.notes || []).filter(function (n) { return n.date === day; }), checks: checks };
+    return { tasks: s.tasks, plans: s.plans, edits: s.edits, offs: s.offs, off: L.offOn(s, day), settings: s.settings, partner: s.partner, level: levelOf(s), confirmed: s.confirmed, owned: s.owned, balls: s.balls, pending: s.pending, recent: s.recent, notes: (s.notes || []).filter(function (n) { return n.date === day; }), checks: checks };
   }
 
   function render() {
@@ -56,6 +56,7 @@
     window.Weather.setSpot(state.settings.spot);
     $('dexCount').textContent = Object.keys(Net.state().owned).length;
     renderTrip(state, now);
+    renderPlans(state, now);
     renderNotes(state.notes);
     renderBuddy(state, now);
     renderReward(state, now);
@@ -137,6 +138,25 @@
     speak(PET[petCount++ % PET.length]); cheer('💗'); render();
   });
 
+  /* 오늘의 일정. 저녁에 남은 일정이 없으면 내일 것을 보여 준다. */
+  function renderPlans(state, now) {
+    var clock = L.pad(now.getHours()) + ':' + L.pad(now.getMinutes()), ago = new Date(now.getTime() - 3600000);
+    var gone = L.dateKey(ago) === L.dateKey(now) ? L.pad(ago.getHours()) + ':' + L.pad(ago.getMinutes()) : '';
+    var list = L.eventsFor(state, now), tomorrow = clock >= '18:00' && !list.some(function (e) { return !e.off && e.time > gone; });
+    if (tomorrow) { list = L.eventsFor(state, L.addDays(now, 1)); gone = ''; }
+    // 시작한 지 한 시간이 지나면 지난 일정으로 본다.
+    var next = list.filter(function (e) { return !e.off && e.time > gone; })[0];
+    if (!changed('plans', JSON.stringify([tomorrow, list, next && next.id, gone && list.filter(function (e) { return e.time <= gone; }).length]))) return;
+    $('plans').hidden = !list.length;
+    $('plans').innerHTML = '<b class="when">📅<br>' + (tomorrow ? '내일' : '오늘') + '</b><div class="line-up">' + list.map(function (e) {
+      var past = e.time <= gone;
+      return '<div class="plan' + (e.off ? ' off' : past ? ' past' : e === next ? ' next' : '') + '"><small>' + L.timeLabel(e.time) + '</small><b>' + esc(e.emoji) + ' <span>' + esc(e.title) + '</span></b>' +
+        (e.off ? '<em>오늘은 쉬어요</em>'.replace('오늘', tomorrow ? '내일' : '오늘') : e.memo ? '<em>' + esc(e.memo) + '</em>' : '') + '</div>';
+    }).join('') + '</div>';
+    var row = $('plans').querySelector('.line-up'), el = row.querySelector('.next');
+    if (el) row.scrollLeft = el.offsetLeft - row.offsetLeft - 40;
+  }
+
   function renderNotes(notes) {
     if (!changed('notes', JSON.stringify(notes))) return;
     $('notes').innerHTML = '<span class="horn" aria-hidden="true">📢</span><div>' + notes.map(function (n) { return '<p>' + esc(n.text) + '</p>'; }).join('') + '</div>';
@@ -171,6 +191,9 @@
         '<span class="num">' + (i + 1) + '</span><span class="emo" aria-hidden="true">' + esc(t.emoji) + '</span><span class="name">' + esc(t.title) + '</span>' +
         (turn ? '<span class="turn">지금 할 차례</span>' : '') + '<span class="check"></span></button>';
     }).join('');
+    // 할 일이 많은 날에도 지금 할 차례는 항상 보이게 한다.
+    var el = box.querySelector('.now');
+    if (el && (el.offsetTop < box.scrollTop || el.offsetTop + el.offsetHeight > box.scrollTop + box.clientHeight)) box.scrollTop = Math.max(0, el.offsetTop - 8);
   }
 
   $('cards').addEventListener('click', function (e) {

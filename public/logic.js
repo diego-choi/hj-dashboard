@@ -39,6 +39,17 @@
     return (state.offs || []).filter(function (o) { return o.from <= key && key <= o.to; })[0];
   }
 
+  // 그날의 일정. 매주 시간표에 그날만 바꾼 내용(휴원·변경)을 얹어 시간순으로 돌려준다.
+  function eventsFor(state, date) {
+    var key = dateKey(date), day = date.getDay(), rest = offOn(state, key), edits = (state.edits || {})[key] || {};
+    return (state.plans || []).filter(function (p) {
+      return (p.date ? p.date === key : p.days.indexOf(day) !== -1) && !(rest && p.school);
+    }).map(function (p) {
+      var e = edits[p.id] || {};
+      return { id: p.id, emoji: p.emoji, title: e.title || p.title, time: e.time || p.time, memo: e.memo === undefined ? p.memo : e.memo, off: !!e.off, edited: !!edits[p.id], once: !!p.date };
+    }).sort(function (a, b) { return a.time < b.time ? -1 : a.time > b.time ? 1 : 0; });
+  }
+
   function tasksFor(state, now) {
     var key = dateKey(now), day = now.getDay();
     if (offOn(state, key)) return [];
@@ -129,7 +140,7 @@
   }
 
   return {
-    offOn: offOn,
+    offOn: offOn, eventsFor: eventsFor,
     DAY_NAMES: DAY_NAMES, pad: pad, dateKey: dateKey, addDays: addDays, defaults: defaults,
     isTime: isTime, tasksFor: tasksFor,
     progress: progress, minutesLeft: minutesLeft, duration: duration, timeLabel: timeLabel,

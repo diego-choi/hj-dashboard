@@ -1,6 +1,6 @@
 /* __VERSION__은 서버가 파일 내용으로 만든 값으로 바꿔 보낸다. 새 버전은 앱을 다음에 열 때 적용된다. */
 var VERSION = 'app-v__VERSION__', SPRITES = 'sprites-v1';
-var FILES = ['./', 'index.html', 'parent.html', 'style.css', 'logic.js', 'dex.js', 'art.js', 'ui.js', 'net.js', 'weather.js', 'places.js', 'play.js', 'app.js', 'parent.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-512.png'];
+var FILES = ['./', 'index.html', 'parent.html', 'style.css', 'logic.js', 'dex.js', 'art.js', 'ui.js', 'net.js', 'weather.js', 'places.js', 'plans.js', 'play.js', 'app.js', 'parent.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-512.png'];
 var SPRITE_BASE = 'https://raw.githubusercontent.com/PokeAPI/sprites/';
 
 self.addEventListener('install', function (e) {

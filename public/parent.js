@@ -24,7 +24,7 @@
     var s = Net.state();
     if (!s || s.role !== 'parent') return;
     $('loginForm').hidden = true; $('parent').hidden = false;
-    var sig = JSON.stringify([s.rev, s.today]);
+    var sig = JSON.stringify([s.rev, s.today, !!s.plans]);
     if (sig === shown) return;
     shown = sig;
     var now = new Date(), list = L.tasksFor(s, now), done = s.checks[s.today] || [];
@@ -50,6 +50,7 @@
       return '<div class="row"><span><b>' + (o.from === s.today && o.to === o.from ? '오늘' : dayName(o.from) + (o.to === o.from ? '' : ' ~ ' + dayName(o.to))) + '</b>' + (o.reason ? '<br>' + esc(o.reason) : '') +
         '</span><button type="button" data-unoff="' + esc(o.id) + '">' + (o.from <= s.today ? '오늘부터 다시 켜기' : '취소') + '</button></div>';
     }).join('');
+    if (window.Plans) window.Plans.render();
     $('noteDate').min = s.today;
     if (!$('noteDate').value || $('noteDate').value < s.today) $('noteDate').value = noteDay(now);
     $('noteList').innerHTML = (s.notes || []).slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).map(function (n) {

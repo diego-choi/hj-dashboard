@@ -146,3 +146,27 @@ test('쉬는 날에는 할 일이 없고, 다시 켜면 체크가 돌아온다',
   // 기능이 없던 때의 상태
   const old = G.create(); delete old.offs; assert.deepEqual(G.view(old, MON).offs, []);
 });
+test('일정은 매주 반복되고, 그날만 쉬거나 바꿀 수 있다', () => {
+  const at = (s, n) => L.eventsFor(s, day(n)).map((e) => e.time + e.title + (e.off ? '(쉼)' : '') + (e.memo ? '/' + e.memo : ''));
+  const save = (s, p, now = MON, parent = true) => run(s, { type: 'savePlan', plan: { title: '태권도', time: '14:00', memo: '도복', emoji: '🥋', days: [1, 3], ...p } }, now, parent);
+  assert.deepEqual(L.eventsFor({}, MON), []);
+  let s = G.create(); assert.throws(() => save(s, {}, MON, false), (e) => e.status === 403);
+  for (const bad of [{ title: ' ' }, { title: 'a'.repeat(15) }, { time: '25:00' }, { time: 9 }, { memo: 'a'.repeat(21) }, { days: [] }, { emoji: '' }, { date: '2026-12-27' }]) assert.throws(() => save(s, bad));
+  s = save(s, {}); s = save(s, { title: '학교', time: '09:00', memo: '', days: [1, 2, 3, 4, 5], school: true }); s = save(s, { title: '치과', time: '16:30', memo: '엄마랑', date: '2026-12-28' });
+  assert.deepEqual(at(s, 0), ['09:00학교', '14:00태권도/도복', '16:30치과/엄마랑']); assert.deepEqual(at(s, 7), ['09:00학교', '14:00태권도/도복']);
+  const [tkd, school, dentist] = s.plans.map((p) => p.id), edit = (x, date, change, id = tkd, now = MON) => run(x, { type: 'editPlan', id, date, change }, now);
+  // 휴원, 변경, 원래대로
+  let e = edit(s, '2026-12-28', { off: true }); assert.deepEqual(at(e, 0)[1], '14:00태권도(쉼)/도복'); assert.equal(at(e, 2)[1], '14:00태권도/도복');
+  e = edit(e, '2026-12-28', { title: '승급 심사', time: '08:30', memo: '' }); assert.equal(at(e, 0)[0], '08:30승급 심사');
+  assert.deepEqual(edit(e, '2026-12-28', null).edits, {});
+  for (const bad of [['2026-12-29', { off: true }], ['2026-12-21', { off: true }], ['2026-12-28', { title: '' }], ['2026-12-28', { off: true }, dentist], ['2026-12-28', { off: true }, 'x']]) assert.throws(() => edit(s, ...bad));
+  // 가리키는 일정이 없어지면 기록도 없어진다.
+  e = edit(edit(s, '2026-12-30', { off: true }), '2026-12-28', { off: true });
+  assert.deepEqual(Object.keys(save(e, { id: tkd, days: [3] }).edits), ['2026-12-30']);
+  assert.deepEqual(run(e, { type: 'deletePlan', id: tkd }).edits, {});
+  // 하루가 지나면 지난 기록과 하루 일정을 지운다.
+  const next = run(e, { type: 'check' }, day(1)); assert.deepEqual(Object.keys(next.edits), ['2026-12-30']); assert.equal(next.plans.length, 2);
+  // 쉬는 날에는 학교 일정만 숨는다.
+  assert.deepEqual(at(run(s, { type: 'addOff', from: '2026-12-28', to: '2026-12-28' }), 0), ['14:00태권도/도복', '16:30치과/엄마랑']);
+  assert.equal(G.view(s, MON).plans.length, 3); assert.equal(school, 'p2');
+});

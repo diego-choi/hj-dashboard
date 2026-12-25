@@ -6,7 +6,7 @@ const Dex = require('../public/dex.js');
 const KEEP_DAYS = 7;
 const MAX_TASKS = 30;
 const MAX_NOTES_A_DAY = 3;
-const MAX_OFFS = 20, MAX_OFF_DAYS = 100;
+const MAX_PLANS = 40, MAX_OFFS = 20, MAX_OFF_DAYS = 100;
 const TOTAL = Dex.all.length;
 
 class GameError extends Error {
@@ -53,19 +53,36 @@ function draw(pool, count, rand) {
   return out;
 }
 
+function cleanEmoji(v) {
+  if (typeof v !== 'string' || !v || v.length > 8) fail('작은 그림을 골라 주세요.');
+  return v;
+}
 function cleanTask(input, now) {
   const t = input || {};
   const title = typeof t.title === 'string' ? t.title.trim() : '';
   if (!title || title.length > 14) fail('할 일을 1~14자로 적어 주세요.');
-  if (typeof t.emoji !== 'string' || !t.emoji || t.emoji.length > 8) fail('작은 그림을 골라 주세요.');
+  return { title, emoji: cleanEmoji(t.emoji), ...cleanWhen(t, now) };
+}
+
+// 할 일과 일정이 함께 쓰는 '언제' 검사
+function cleanWhen(t, now) {
   if (t.date) {
     if (!isDay(t.date) || t.date < L.dateKey(now)) fail('오늘이나 그 이후 날짜를 골라 주세요.');
-    return { title, emoji: t.emoji, days: [], date: t.date };
+    return { days: [], date: t.date };
   }
   const days = Array.isArray(t.days) ? [0, 1, 2, 3, 4, 5, 6].filter((d) => t.days.includes(d)) : [];
   if (!days.length) fail('요일을 하나 이상 골라 주세요.');
-  return { title, emoji: t.emoji, days, date: null };
+  return { days, date: null };
 }
+function cleanEvent(input) {
+  const e = input || {}, tidy = (v) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : '');
+  const title = tidy(e.title), memo = tidy(e.memo);
+  if (!title || title.length > 14) fail('일정 이름을 1~14자로 적어 주세요.');
+  if (!L.isTime(e.time)) fail('시각을 골라 주세요.');
+  if (memo.length > 20) fail('준비물이나 메모는 20자까지 적을 수 있어요.');
+  return { title, time: e.time, memo };
+}
+const occurs = (p, key) => (p.date ? p.date === key : p.days.includes(parseDay(key).getDay()));
 
 function useBall(s) {
   if (!Object.keys(s.owned).length) fail('첫 파트너를 먼저 골라 주세요.', 409);
@@ -179,6 +196,25 @@ const PARENT_ACTIONS = {
     else s.offs = s.offs.filter((o) => o !== off);
     recompute(s, today);
   },
+  savePlan(s, a, ctx) {
+    const p = a.plan || {}, plan = { ...cleanEvent(p), ...cleanWhen(p, ctx.now), emoji: cleanEmoji(p.emoji), school: p.school === true };
+    const i = s.plans.findIndex((x) => x.id === p.id);
+    if (i === -1) {
+      if (s.plans.length >= MAX_PLANS) fail('일정은 40개까지 넣을 수 있어요.');
+      s.seq = (s.seq || 0) + 1;
+      s.plans.push({ id: 'p' + s.seq, ...plan });
+    } else s.plans[i] = { id: s.plans[i].id, ...plan };
+  },
+  deletePlan(s, a) { s.plans = s.plans.filter((p) => p.id !== a.id); },
+  // 매주 일정을 그날만 바꾼다. change: {off: true} 휴원, {title, time, memo} 변경, null 원래대로
+  editPlan(s, a, ctx) {
+    const plan = s.plans.find((p) => p.id === a.id);
+    if (!plan || plan.date) fail('매주 반복하는 일정만 그날만 바꿀 수 있어요.');
+    if (!isDay(a.date) || a.date < L.dateKey(ctx.now) || !occurs(plan, a.date)) fail('그날에는 이 일정이 없어요.');
+    const day = s.edits[a.date] || (s.edits[a.date] = {});
+    if (!a.change) delete day[a.id];
+    else day[a.id] = a.change.off === true ? { off: true } : cleanEvent(a.change);
+  },
   settings(s, a) {
     const v = a.value || {};
     if (!L.isTime(v.depart)) fail('출발 시각을 확인해 주세요.');
@@ -195,6 +231,18 @@ const PARENT_ACTIONS = {
   }
 };
 
+// 지난 일정과, 가리키는 일정이 없어졌거나 요일이 바뀐 '그날만' 기록을 지운다.
+function pruneEdits(s, today) {
+  s.plans = s.plans.filter((p) => !p.date || p.date >= today);
+  for (const key of Object.keys(s.edits)) {
+    for (const id of Object.keys(s.edits[key])) {
+      const plan = s.plans.find((p) => p.id === id);
+      if (!plan || plan.date || !occurs(plan, key)) delete s.edits[key][id];
+    }
+    if (key < today || !Object.keys(s.edits[key]).length) delete s.edits[key];
+  }
+}
+
 function apply(state, action, { now, parent = false, rand = Math.random }) {
   const type = action && typeof action.type === 'string' ? action.type : '';
   const own = (o) => Object.prototype.hasOwnProperty.call(o, type);
@@ -203,6 +251,7 @@ function apply(state, action, { now, parent = false, rand = Math.random }) {
   const s = structuredClone(state);
   s.bond = bondOf(s);
   s.offs = s.offs || [];
+  s.plans = s.plans || []; s.edits = s.edits || {};
   s.notes = s.notes || []; // 알림 기능이 없던 때 저장한 상태
   if (!s.since) s.since = L.dateKey(now); // 앱을 쓰기 시작한 날. 그 전날에는 볼을 주지 않는다.
   (ACTIONS[type] || PARENT_ACTIONS[type])(s, action, { now, rand });
@@ -211,6 +260,7 @@ function apply(state, action, { now, parent = false, rand = Math.random }) {
   s.tasks = s.tasks.filter((t) => !t.date || t.date >= oldest);
   s.notes = s.notes.filter((n) => n.date >= L.dateKey(now));
   s.offs = s.offs.filter((o) => o.to >= oldest);
+  pruneEdits(s, L.dateKey(now));
   s.rev = state.rev + 1;
   return s;
 }
@@ -224,7 +274,7 @@ function view(s, now) {
     if (L.tasksFor(s, parseDay(key)).length || s.days[key]) recent.push({ date: key, status: s.days[key] || 'open' });
   }
   return {
-    rev: s.rev, today: L.dateKey(now), tasks: s.tasks, settings: s.settings, checks: s.checks, notes: s.notes || [], offs: s.offs || [],
+    rev: s.rev, today: L.dateKey(now), tasks: s.tasks, settings: s.settings, checks: s.checks, notes: s.notes || [], offs: s.offs || [], plans: s.plans || [], edits: s.edits || {},
     pending: Object.keys(s.days).filter((k) => s.days[k] === 'pending').sort(), recent,
     confirmed: confirmedCount(s), balls: s.balls, owned: s.owned, partner: s.partner, bond: bondOf(s),
     canMeet: s.balls.length ? meetPool(s, s.balls[0].type).length > 0 : false
