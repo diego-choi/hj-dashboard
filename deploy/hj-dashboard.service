@@ -1,15 +1,15 @@
 [Unit]
-Description=Pokedex morning dashboard
+Description=hj-dashboard morning dashboard
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-User=pokedex
-WorkingDirectory=/opt/pokedex
-Environment=DB_FILE=/var/lib/pokedex/data.db PORT=8348 NODE_NO_WARNINGS=1
+User=hj-dashboard
+WorkingDirectory=/opt/hj-dashboard
+Environment=DB_FILE=/var/lib/hj-dashboard/data.db PORT=8348 NODE_NO_WARNINGS=1
 ExecStart=/opt/node/bin/node server/index.js
 Restart=always
-StateDirectory=pokedex
+StateDirectory=hj-dashboard
 StateDirectoryMode=0700
 UMask=0077
 NoNewPrivileges=true

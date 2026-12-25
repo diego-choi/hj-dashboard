@@ -1,4 +1,4 @@
-# 등교 준비 도감
+# 등교 준비 도감 (hj-dashboard)
 
 오래된 iPad mini 4를 아침 등교 준비판으로 쓰는 웹앱입니다. 부모가 휴대폰에서 할 일과 일정을 적어 두면 아이가 iPad에서 직접 체크합니다. 부모가 확인하면 EXP가 쌓이고, 아이는 그 EXP로 볼을 사거나 파트너를 키워 포켓몬 도감을 채웁니다. 비영리 개인 용도로 만들었습니다.
 
@@ -97,7 +97,7 @@ bash deploy/deploy.sh <사용자@VM주소> <도메인>
 ```
 
 - VM이 매일 새벽 3시 30분에 백업하고 14개를 보관합니다.
-- `bash deploy/mac-backup.sh install <사용자@VM주소>`를 한 번 실행하면 Mac이 매일 그 백업을 `~/pokedex-backups`로 가져옵니다.
+- `bash deploy/mac-backup.sh install <사용자@VM주소>`를 한 번 실행하면 Mac이 매일 그 백업을 `~/hj-dashboard-backups`로 가져옵니다.
 - 부모 페이지에서 내려받은 백업은 서버를 멈추고 `node server/restore.js <파일>`로 되돌립니다.
 
 자세한 순서와 주의할 점은 [deploy/README.md](deploy/README.md)에 있습니다.

@@ -93,7 +93,7 @@ function createApp(store, { clock = Date.now, allowSetup = false } = {}) {
     }
     if (req.method === 'GET' && url.pathname === '/api/backup') {
       if (!who.parent) return send(res, 401, { error: '로그인이 필요해요.' });
-      return send(res, 200, store.state(), { 'Content-Disposition': 'attachment; filename="pokedex-backup.json"' });
+      return send(res, 200, store.state(), { 'Content-Disposition': 'attachment; filename="hj-dashboard-backup.json"' });
     }
     if (req.method !== 'POST') return send(res, 404, { error: '없는 주소예요.' });
     if (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) return send(res, 403, { error: '허용되지 않은 요청이에요.' });

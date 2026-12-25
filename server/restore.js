@@ -1,5 +1,5 @@
 'use strict';
-/* 사용법: node server/restore.js <pokedex-backup.json>   서버를 멈춘 뒤 실행한다. 바꾸기 전 상태는 옆에 남긴다. */
+/* 사용법: node server/restore.js <hj-dashboard-backup.json>   서버를 멈춘 뒤 실행한다. 바꾸기 전 상태는 옆에 남긴다. */
 const fs = require('node:fs');
 const { openStore } = require('./store.js');
 const { isState } = require('./game.js');

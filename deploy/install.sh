@@ -8,7 +8,7 @@ SRC=$(cd "$(dirname "$0")/.." && pwd)
 NODE=v26.15.1
 SHA_X64=1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd
 SHA_ARM64=445cbe20f8dd106dabd470c81bcb0f7758684dac81dc2b68dffcb8af6de927b5
-DATA=/var/lib/pokedex
+DATA=/var/lib/hj-dashboard
 
 step() { printf '\n== %s\n' "$1"; }
 fail() { printf '\n중단했습니다: %s\n' "$1" >&2; exit 1; }
@@ -40,40 +40,60 @@ fi
 ln -sfn "/opt/node-$NODE" /opt/node
 
 step "앱 파일"
-REL=/opt/pokedex-releases/$(date -u +%Y%m%d-%H%M%S)
+REL=/opt/hj-dashboard-releases/$(date -u +%Y%m%d-%H%M%S)
 install -d "$REL"
 cp -R "$SRC/server" "$SRC/public" "$SRC/package.json" "$REL/"
-id pokedex >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin pokedex
-install -d -o pokedex -g pokedex -m 700 "$DATA"
-OLD=$(readlink /opt/pokedex || true)
-ln -sfn "$REL" /opt/pokedex
+id hj-dashboard >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin hj-dashboard
+install -d -o hj-dashboard -g hj-dashboard -m 700 "$DATA"
+OLD=$(readlink /opt/hj-dashboard || true)
+
+# 예전 이름(pokedex)으로 설치한 VM이면 기록을 새 이름으로 복사한다. 옛 기록은 지우지 않는다.
+# 새 이름의 앱이 켜지기 전에 멈추면 옛 이름의 서비스를 다시 켠다.
+MIGRATING=
+back_to_old() {
+  [ -n "$MIGRATING" ] || return 0
+  echo "옛 이름의 앱으로 되돌립니다. 기록은 그대로입니다."
+  systemctl disable --now hj-dashboard.service hj-dashboard-backup.timer 2>/dev/null || true
+  mv "$DATA" "$DATA.failed-$(date +%s)" || true
+  systemctl enable --now pokedex.service pokedex-backup.timer
+}
+trap back_to_old EXIT
+if [ -f /var/lib/pokedex/data.db ] && [ ! -f "$DATA/data.db" ]; then
+  step "예전 이름(pokedex)의 기록 이어받기"
+  MIGRATING=1
+  systemctl disable --now pokedex-backup.timer pokedex.service
+  cp -a /var/lib/pokedex/. "$DATA/"
+  chown -R hj-dashboard:hj-dashboard "$DATA"
+fi
+ln -sfn "$REL" /opt/hj-dashboard
 
 if [ ! -f "$DATA/data.db" ]; then
   step "부모 비밀번호와 PIN (입력한 글자는 화면에 보이지 않습니다)"
-  (cd /opt/pokedex && umask 077 && runuser -u pokedex -- env "DB_FILE=$DATA/data.db" NODE_NO_WARNINGS=1 /opt/node/bin/node server/set-password.js) \
+  (cd /opt/hj-dashboard && umask 077 && runuser -u hj-dashboard -- env "DB_FILE=$DATA/data.db" NODE_NO_WARNINGS=1 /opt/node/bin/node server/set-password.js) \
     || fail "비밀번호를 정하지 못했습니다. 같은 명령을 다시 실행해 주세요."
 fi
 
 step "서비스 등록"
-install -m 644 "$SRC/deploy/pokedex.service" "$SRC/deploy/pokedex-backup.service" "$SRC/deploy/pokedex-backup.timer" /etc/systemd/system/
+install -m 644 "$SRC/deploy/hj-dashboard.service" "$SRC/deploy/hj-dashboard-backup.service" "$SRC/deploy/hj-dashboard-backup.timer" /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable pokedex.service pokedex-backup.timer
-systemctl restart pokedex.service pokedex-backup.timer
+systemctl enable hj-dashboard.service hj-dashboard-backup.timer
+systemctl restart hj-dashboard.service hj-dashboard-backup.timer
 up=
 for _ in $(seq 20); do
   if curl -fsS -o /dev/null http://127.0.0.1:8348/ 2>/dev/null; then up=1; break; fi
   sleep 1
 done
 if [ -z "$up" ]; then
-  journalctl -u pokedex -n 20 --no-pager || true
+  journalctl -u hj-dashboard -n 20 --no-pager || true
   if [ -n "$OLD" ]; then
-    ln -sfn "$OLD" /opt/pokedex
-    systemctl restart pokedex.service
+    ln -sfn "$OLD" /opt/hj-dashboard
+    systemctl restart hj-dashboard.service
     fail "새 버전이 켜지지 않아 이전 버전으로 되돌렸습니다."
   fi
   fail "앱이 켜지지 않았습니다. 위 기록을 확인해 주세요."
 fi
-systemctl start pokedex-backup.service || fail "첫 백업에 실패했습니다."
+MIGRATING=
+systemctl start hj-dashboard-backup.service || fail "첫 백업에 실패했습니다."
 
 step "Caddy (HTTPS)"
 [ -f /etc/caddy/Caddyfile.orig ] || cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.orig

@@ -2,7 +2,7 @@
 # Mac에서 실행한다. 커밋된 파일만 VM에 올리고 설치한다. 고친 뒤 다시 올릴 때도 같은 명령을 쓴다.
 # 사용법: bash deploy/deploy.sh <사용자@VM주소> <도메인> [SSH 키 파일]
 set -euo pipefail
-HOST=${1:-} DOMAIN=${2:-} KEY=${3:-$HOME/.ssh/pokedex-vm.key}
+HOST=${1:-} DOMAIN=${2:-} KEY=${3:-$HOME/.ssh/hj-dashboard.key}
 if [ -z "$HOST" ] || [ -z "$DOMAIN" ]; then sed -n '3p' "$0"; exit 1; fi
 [[ $DOMAIN =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]] || { echo "도메인은 영어 소문자, 숫자, -로 적어 주세요."; exit 1; }
 cd "$(dirname "$0")/.."
@@ -18,7 +18,7 @@ fi
 [ -z "$(git status --porcelain)" ] || echo "주의: 커밋하지 않은 변경은 올라가지 않습니다."
 
 SSH=(ssh -i "$KEY" -o IdentitiesOnly=yes -o ConnectTimeout=10)
-DIR=pokedex-upload-$(git rev-parse --short HEAD)
+DIR=hj-dashboard-upload-$(git rev-parse --short HEAD)
 echo "== 파일 올리기 ($DIR)"
 git archive HEAD server public deploy package.json | "${SSH[@]}" "$HOST" "mkdir -p $DIR && tar -xf - -C $DIR"
 "${SSH[@]}" -t "$HOST" "sudo bash $DIR/deploy/install.sh $DOMAIN"
