@@ -79,10 +79,13 @@ for kind, items in forms.items():
     out.append("    %s: '%s'," % (kind, "|' +\n      '".join('|'.join(cells[k:k + 6]) for k in range(0, len(cells), 6))))
 out[-1] = out[-1][:-1]
 out.append('  };')
+# 이름은 밖에서 받은 자료이고 그대로 코드와 화면에 들어가므로, 따옴표나 태그, 구분 글자(, |)가 섞이면 쓰기 전에 멈춘다.
+all_names = list(names.values()) + [x[2] for v in forms.values() for x in v]
+bad = [n for n in all_names if not re.fullmatch('[가-힣A-Za-z0-9 :.♀♂()%·-]+', n)]
+if bad: sys.exit('쓸 수 없는 글자가 든 이름: %r' % bad)
+if len(set(all_names)) != len(all_names): sys.exit('겹치는 이름: %r' % sorted({n for n in all_names if all_names.count(n) > 1}))
 text = open(DEX, encoding='utf-8').read()
 a, b = '  // <자료: tools/make-dex.py>\n', '  // </자료>\n'
 head, rest = text.split(a); _, tail = rest.split(b)
 open(DEX, 'w', encoding='utf-8').write(head + a + '\n'.join(out) + '\n' + b + tail)
-all_names = list(names.values()) + [x[2] for v in forms.values() for x in v]
-assert len(set(all_names)) == len(all_names), [n for n in all_names if all_names.count(n) > 1]
 print({k: len(v) for k, v in forms.items()}, 'baby', len(baby))
