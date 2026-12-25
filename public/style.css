@@ -42,7 +42,19 @@ header { position: relative; display: flex; align-items: center; justify-content
 #gear span { display: block; }
 #gear.hold span { transform: rotate(180deg) scale(1.35); transition: transform 2s linear; }
 
-#board { position: relative; flex: 1; min-height: 0; display: flex; }
+#body { position: relative; flex: 1; min-height: 0; display: flex; }
+#rail { flex: none; width: 60px; margin-right: 10px; }
+#rail button { display: block; width: 100%; height: 70px; margin-bottom: 8px; padding: 0; border: 3px solid #2b3350; border-radius: 14px; background: rgba(255,255,255,.6); font-size: 14px; font-weight: 800; }
+#rail span { display: block; font-size: 26px; line-height: 1.2; } #rail .on { background: #ffc940; }
+#weekView { flex: 1; min-width: 0; display: flex; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.wk { flex: 1 1 0; min-width: 0; margin-left: 6px; padding: 4px; align-self: flex-start; min-height: 100%; border: 3px solid #2b3350; border-radius: 14px; background: #fff; } .wk:first-child { margin-left: 0; }
+.wk h3 { margin: 0 0 4px; padding: 3px 0; border-radius: 8px; background: #e9eefa; font-size: 20px; text-align: center; } .wk h3 small { margin-left: 5px; font-size: 14px; font-weight: 700; }
+.wk.sat h3 { color: #2a62b8; } .wk.sun h3 { color: #b83232; } .wk.today { background: #fff8dc; } .wk.today h3 { background: #ffc940; color: #2b3350; }
+.ev { margin-bottom: 5px; padding: 5px 6px; border-radius: 9px; background: #e3f1ff; } .wk.today .ev { background: #ffecae; }
+.ev small { display: block; word-break: keep-all; font-size: 13px; font-weight: 700; line-height: 1.25; color: #4a5370; } .ev b { display: block; font-size: 17px; line-height: 1.25; word-break: keep-all; overflow-wrap: anywhere; } .ev em { display: block; font-style: normal; font-size: 13px; font-weight: 700; line-height: 1.25; color: #b0430a; word-break: keep-all; overflow-wrap: anywhere; }
+.ev.past { opacity: .45; } .ev.off b span { text-decoration: line-through; color: #6b7592; } .ev.off em { color: #2a62b8; }
+.wk p { margin: 6px 0; text-align: center; font-size: 14px; font-weight: 700; color: #5b6480; } .wk .rest { padding: 4px; border-radius: 9px; background: #e4e2f5; color: #433c7a; word-break: keep-all; }
+#board { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; }
 #left { flex: 1; min-width: 0; display: flex; flex-direction: column; margin-right: 12px; }
 #trip { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 5px 16px; margin-bottom: 10px; }
 #count { display: flex; align-items: baseline; }
@@ -237,14 +249,18 @@ details { margin-top: 14px; } summary { padding: 10px 0; font-weight: 700; curso
   #board { flex-direction: column-reverse; } #left { min-height: 0; margin: 12px 0 0; }
   #buddy { width: auto; flex-direction: row; } #stage { width: 46%; min-height: 270px; border-bottom: 0; border-right: 3px solid #2b3350; } #stats { flex: 1; min-width: 0; }
   .cols { grid-template-columns: 1fr; }
+  #weekView { flex-direction: column; } .wk { flex: 1 0 auto; align-self: stretch; min-height: 0; display: flex; margin: 0 0 6px; } .wk:last-child { margin-bottom: 0; }
+  .wk h3 { flex: none; width: 62px; margin: 0 8px 0 0; padding: 8px 0; } .wk h3 small { display: block; margin: 0; } .wk > div { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; } .ev { margin: 2px 6px 2px 0; } .wk p { margin: 2px 8px 2px 0; }
 }
+@media (max-width: 500px) { #body { flex-direction: column; } #board { display: block; overflow-y: auto; -webkit-overflow-scrolling: touch; } #left { margin: 0 0 12px; } #rail { width: auto; display: flex; margin: 0 0 8px; } #rail button { height: 50px; margin: 0 4px; } #rail span { font-size: 18px; } }
 @media (max-width: 700px) {
-  header { height: 118px; } #clock svg { height: 72px; } #weather { display: none; }
+  header { height: 118px; } #gear { right: 66px; } #openDex { top: 4px; } #clock svg { height: 72px; } #weather { display: none; }
   #count strong { font-size: 22px; } #count small { font-size: 14px; } #stage { width: 40%; } #stamps span { display: none; } .acts2 { flex-direction: column; } .acts2 button { margin: 3px; } .ways.three { grid-template-columns: 1fr; } .raise img { width: 100px; height: 100px; margin-right: 12px; } .tabs span { display: none; }
   #parent, .sheet { padding: 14px 12px 30px; } .cols { grid-template-columns: minmax(0, 1fr); } #list li { flex-wrap: wrap; } #list .txt { flex-basis: 70%; } #list .acts { margin: 8px 0 0 auto; }
   .picks img { height: 110px; } .reveal img { width: 220px; height: 220px; }
   .card .name { font-size: 21px; } .card .turn { display: none; }
 }
+@media (orientation: landscape) and (min-width: 1180px) { .ev b { font-size: 20px; } .ev small, .ev em { font-size: 15px; } }
 /* 8~9인치 태블릿을 가로로 놓은 낮은 화면 */
 @media (orientation: landscape) and (max-height: 640px) {
   #kid { padding: 6px 12px 10px; } header { height: 90px; } #date { font-size: 18px; margin: 0; } #clock svg { height: 54px; } #ampm { margin-bottom: 2px; font-size: 17px; }

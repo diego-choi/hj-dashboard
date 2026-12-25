@@ -58,10 +58,41 @@
     $('dexCount').textContent = Object.keys(Net.state().owned).length;
     renderTrip(state, now);
     renderPlans(state, now);
+    renderWeek(state, now);
     renderNotes(state.notes);
     renderBuddy(state, now);
     renderReward(state, now);
     renderCards(state, now);
+  }
+
+  /* 왼쪽 탭: 홈과 일주일 시간표. 2분 동안 만지지 않거나 앱을 다시 열면 홈으로 돌아온다. */
+  var HOME_AFTER = 120000, tab = 'home';
+  function showTab(name) {
+    if (tab === name) return;
+    tab = name;
+    $('board').hidden = tab !== 'home'; $('weekView').hidden = tab !== 'week'; $('weekView').scrollTop = 0;
+    Array.prototype.forEach.call($('rail').children, function (b) {
+      var on = b.getAttribute('data-tab') === tab;
+      b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on);
+    });
+  }
+  $('rail').addEventListener('click', function (e) { var b = e.target.closest('[data-tab]'); if (b) { showTab(b.getAttribute('data-tab')); render(); } });
+  function renderWeek(state, now) {
+    if (tab !== 'home' && Date.now() - touched >= HOME_AFTER) showTab('home');
+    if (tab !== 'week') return;
+    var days = [0, 1, 2, 3, 4, 5, 6].map(function (i) {
+      var d = L.addDays(now, i), off = L.offOn(state, L.dateKey(d));
+      return { name: i ? L.DAY_NAMES[d.getDay()] : '오늘', date: (d.getMonth() + 1) + '/' + d.getDate(), color: d.getDay() ? d.getDay() === 6 ? ' sat' : '' : ' sun', off: off ? off.reason || '쉬는 날' : '',
+        list: L.eventsFor(state, d).map(function (e) { return [e, !i && !e.off && L.eventPast(e, now)]; }) };
+    });
+    if (!changed('week', JSON.stringify(days))) return;
+    $('weekView').innerHTML = days.map(function (d, i) {
+      return '<div class="wk' + (i ? '' : ' today') + d.color + '"><h3>' + d.name + '<small>' + d.date + '</small></h3><div>' + (d.off ? '<p class="rest">🌙 ' + esc(d.off) + '</p>' : '') +
+        (d.list.map(function (x) {
+          var e = x[0];
+          return '<div class="ev' + (e.off ? ' off' : x[1] ? ' past' : '') + '"><small>' + L.timeRange(e).replace(/ /g, '&nbsp;').replace('~', '<wbr>~') + '</small><b>' + esc(e.emoji) + ' <span>' + esc(e.title) + '</span></b>' + (e.off ? '<em>쉬어요</em>' : e.memo ? '<em>' + esc(e.memo) + '</em>' : '') + '</div>';
+        }).join('') || (d.off ? '' : '<p class="none">일정 없음</p>')) + '</div></div>';
+    }).join('');
   }
 
   /* 쉼 화면: 아이 기기를 쓰지 않는 시간에는 어두운 시계만 두고 2분마다 자리를 옮긴다. */
@@ -82,7 +113,7 @@
   // 쉼 화면을 끄는 첫 터치가 뒤에 있는 버튼까지 누르지 않도록, 켜져 있을 때는 click에서만 끈다.
   function touch() { if ($('rest').hidden) touched = Date.now(); }
   ['touchstart', 'mousedown', 'keydown', 'wheel'].forEach(function (t) { document.addEventListener(t, touch, true); });
-  $('rest').addEventListener('click', function () { touched = Date.now(); render(); });
+  $('rest').addEventListener('click', function () { touched = Date.now(); showTab('home'); render(); });
 
   /* 출발 전후에는 화면이 저절로 꺼지지 않게 한다. 지원하지 않는 브라우저에서는 기기 설정을 따른다. */
   var awake = null, asking = false, wanted = false, retryAt = 0;
@@ -340,7 +371,7 @@
   window.addEventListener('resize', function () { render(); });
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;
-    touched = Date.now();
+    touched = Date.now(); showTab('home');
     render(); window.Weather.update();
     if ($('login').hidden) sync();
   });
