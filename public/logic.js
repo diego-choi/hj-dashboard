@@ -34,8 +34,14 @@
 
   function isTime(s) { return typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s); }
 
+  // 부모가 정한 쉬는 날이면 그 항목을, 아니면 undefined를 돌려준다.
+  function offOn(state, key) {
+    return (state.offs || []).filter(function (o) { return o.from <= key && key <= o.to; })[0];
+  }
+
   function tasksFor(state, now) {
     var key = dateKey(now), day = now.getDay();
+    if (offOn(state, key)) return [];
     return state.tasks.filter(function (t) {
       return t.date ? t.date === key : t.days.indexOf(day) !== -1;
     });
@@ -123,6 +129,7 @@
   }
 
   return {
+    offOn: offOn,
     DAY_NAMES: DAY_NAMES, pad: pad, dateKey: dateKey, addDays: addDays, defaults: defaults,
     isTime: isTime, tasksFor: tasksFor,
     progress: progress, minutesLeft: minutesLeft, duration: duration, timeLabel: timeLabel,

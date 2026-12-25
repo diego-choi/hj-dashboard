@@ -6,6 +6,7 @@ const Dex = require('../public/dex.js');
 const KEEP_DAYS = 7;
 const MAX_TASKS = 30;
 const MAX_NOTES_A_DAY = 3;
+const MAX_OFFS = 20, MAX_OFF_DAYS = 100;
 const TOTAL = Dex.all.length;
 
 class GameError extends Error {
@@ -156,6 +157,28 @@ const PARENT_ACTIONS = {
     s.notes.push({ id: 'm' + s.seq, date: a.date, text });
   },
   deleteNote(s, a) { s.notes = s.notes.filter((n) => n.id !== a.id); },
+  // 등교하지 않는 날(공휴일, 방학 등). 그동안 할 일이 나오지 않는다.
+  addOff(s, a, ctx) {
+    const reason = typeof a.reason === 'string' ? a.reason.trim().replace(/\s+/g, ' ') : '';
+    if (reason.length > 10) fail('이유는 10자까지 적을 수 있어요.');
+    if (!isDay(a.from) || !isDay(a.to) || a.from < L.dateKey(ctx.now)) fail('오늘이나 그 이후 날짜를 골라 주세요.');
+    if (a.to < a.from) fail('끝나는 날이 시작하는 날보다 빨라요.');
+    if (a.to > L.dateKey(L.addDays(parseDay(a.from), MAX_OFF_DAYS - 1))) fail('한 번에 100일까지 정할 수 있어요.');
+    if (s.offs.some((o) => o.from <= a.to && a.from <= o.to)) fail('이미 쉬는 날로 정한 날이 들어 있어요.', 409);
+    if (s.offs.length >= MAX_OFFS) fail('쉬는 날은 20개까지 정할 수 있어요.');
+    s.seq = (s.seq || 0) + 1;
+    s.offs.push({ id: 'o' + s.seq, from: a.from, to: a.to, reason });
+    s.offs.sort((x, y) => (x.from < y.from ? -1 : 1));
+    recompute(s, L.dateKey(ctx.now));
+  },
+  // 이미 시작한 기간은 어제까지로 줄여, 쉬었던 날이 '깜빡한 날'로 나오지 않게 한다.
+  deleteOff(s, a, ctx) {
+    const today = L.dateKey(ctx.now), off = s.offs.find((o) => o.id === a.id);
+    if (!off) return;
+    if (off.from < today) { if (off.to >= today) off.to = L.dateKey(L.addDays(ctx.now, -1)); }
+    else s.offs = s.offs.filter((o) => o !== off);
+    recompute(s, today);
+  },
   settings(s, a) {
     const v = a.value || {};
     if (!L.isTime(v.depart)) fail('출발 시각을 확인해 주세요.');
@@ -179,6 +202,7 @@ function apply(state, action, { now, parent = false, rand = Math.random }) {
   if (own(PARENT_ACTIONS) && !parent) fail('부모님만 할 수 있어요.', 403);
   const s = structuredClone(state);
   s.bond = bondOf(s);
+  s.offs = s.offs || [];
   s.notes = s.notes || []; // 알림 기능이 없던 때 저장한 상태
   if (!s.since) s.since = L.dateKey(now); // 앱을 쓰기 시작한 날. 그 전날에는 볼을 주지 않는다.
   (ACTIONS[type] || PARENT_ACTIONS[type])(s, action, { now, rand });
@@ -186,6 +210,7 @@ function apply(state, action, { now, parent = false, rand = Math.random }) {
   for (const key of Object.keys(s.checks)) if (key < oldest) delete s.checks[key];
   s.tasks = s.tasks.filter((t) => !t.date || t.date >= oldest);
   s.notes = s.notes.filter((n) => n.date >= L.dateKey(now));
+  s.offs = s.offs.filter((o) => o.to >= oldest);
   s.rev = state.rev + 1;
   return s;
 }
@@ -199,7 +224,7 @@ function view(s, now) {
     if (L.tasksFor(s, parseDay(key)).length || s.days[key]) recent.push({ date: key, status: s.days[key] || 'open' });
   }
   return {
-    rev: s.rev, today: L.dateKey(now), tasks: s.tasks, settings: s.settings, checks: s.checks, notes: s.notes || [],
+    rev: s.rev, today: L.dateKey(now), tasks: s.tasks, settings: s.settings, checks: s.checks, notes: s.notes || [], offs: s.offs || [],
     pending: Object.keys(s.days).filter((k) => s.days[k] === 'pending').sort(), recent,
     confirmed: confirmedCount(s), balls: s.balls, owned: s.owned, partner: s.partner, bond: bondOf(s),
     canMeet: s.balls.length ? meetPool(s, s.balls[0].type).length > 0 : false

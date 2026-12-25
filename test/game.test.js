@@ -125,3 +125,24 @@ test('확인받은 날마다 파트너가 자라고, 진화해도 이어진다',
   s = run(run(checkAll(G.create()), { type: 'confirm', date: '2026-12-28' }), { type: 'starter', id: 1 });
   assert.deepEqual(s.bond, { 1: 1 });
 });
+test('쉬는 날에는 할 일이 없고, 다시 켜면 체크가 돌아온다', () => {
+  const off = (s, from, to = from, reason = '', now = MON, parent = true) => run(s, { type: 'addOff', from, to, reason }, now, parent);
+  let s = checkAll(everyDay());
+  assert.throws(() => off(s, '2026-12-28', '2026-12-28', '', MON, false), (e) => e.status === 403);
+  for (const bad of [['2026-12-27'], ['2026-12-29', '2026-12-28'], ['x'], ['2026-12-28', '2027-04-07'], ['2026-12-28', '2026-12-28', 'a'.repeat(11)]]) assert.throws(() => off(s, ...bad));
+  off(s, '2026-12-28', '2027-04-06'); // 딱 100일
+  s = off(s, '2026-12-28', '2026-12-30', ' 겨울  방학 ');
+  assert.equal(s.offs[0].reason, '겨울 방학'); assert.deepEqual(L.tasksFor(s, day(2)), []); assert.equal(L.tasksFor(s, day(3)).length, 4);
+  assert.deepEqual(G.view(s, MON).pending, []); assert.throws(() => run(s, { type: 'grant', date: '2026-12-28' }), /할 일이 없던/);
+  assert.throws(() => off(s, '2026-12-30', '2027-01-02'), (e) => e.status === 409);
+  const on = run(s, { type: 'deleteOff', id: s.offs[0].id });
+  assert.deepEqual(on.offs, []); assert.deepEqual(G.view(on, MON).pending, ['2026-12-28']);
+  // 기간 중간에 다시 켜면 지난 쉬는 날은 그대로 남는다.
+  const mid = run(s, { type: 'deleteOff', id: s.offs[0].id }, day(1));
+  assert.equal(mid.offs[0].to, '2026-12-28'); assert.deepEqual(G.view(mid, day(1)).recent.map((r) => r.date), ['2026-12-29']);
+  // 확인받은 날은 쉬는 날로 바꿔도 그대로다.
+  const done = off(run(checkAll(everyDay()), { type: 'confirm', date: '2026-12-28' }), '2026-12-28');
+  assert.equal(G.view(done, MON).confirmed, 1); assert.equal(done.balls.length, 1);
+  // 기능이 없던 때의 상태
+  const old = G.create(); delete old.offs; assert.deepEqual(G.view(old, MON).offs, []);
+});

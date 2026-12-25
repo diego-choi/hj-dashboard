@@ -33,7 +33,7 @@
   function current(now) {
     var s = Net.state(), day = L.dateKey(now), checks = {};
     checks[day] = Net.checks(day);
-    return { tasks: s.tasks, settings: s.settings, partner: s.partner, level: levelOf(s), confirmed: s.confirmed, owned: s.owned, balls: s.balls, pending: s.pending, recent: s.recent, notes: (s.notes || []).filter(function (n) { return n.date === day; }), checks: checks };
+    return { tasks: s.tasks, offs: s.offs, off: L.offOn(s, day), settings: s.settings, partner: s.partner, level: levelOf(s), confirmed: s.confirmed, owned: s.owned, balls: s.balls, pending: s.pending, recent: s.recent, notes: (s.notes || []).filter(function (n) { return n.date === day; }), checks: checks };
   }
 
   function render() {
@@ -62,16 +62,16 @@
     renderCards(state, now);
   }
 
-  function countdown(s, p, now) {
+  function countdown(s, p, now, off) {
     var min = L.minutesLeft(s.depart, now);
-    if (!p.total) return [s.place + ' 준비', '오늘은 쉬는 날!', ''];
+    if (!p.total) return [off && off.reason || s.place + ' 준비', '오늘은 쉬는 날!', ''];
     if (min > 0) return [s.place + ' 출발까지', '<b>' + L.duration(min) + '</b> 남았어요', min <= 10 ? 'hurry' : ''];
     if (min > -60) return [s.place + ' 출발', '<b>지금 출발해요!</b>', p.left ? 'hurry' : ''];
     return [s.place + ' 준비', '오늘도 수고했어요', ''];
   }
 
   function renderTrip(state, now) {
-    var p = L.progress(state, now), c = countdown(state.settings, p, now);
+    var p = L.progress(state, now), c = countdown(state.settings, p, now, state.off);
     if (!changed('trip', JSON.stringify([p, c, state.settings]))) return;
     $('countLabel').textContent = c[0];
     $('countText').innerHTML = c[1];
@@ -161,9 +161,9 @@
 
   function renderCards(state, now) {
     var list = L.tasksFor(state, now), ids = state.checks[L.dateKey(now)] || [], n = list.length;
-    if (!changed('cards', JSON.stringify([list, ids]))) return;
+    if (!changed('cards', JSON.stringify([list, ids, state.off]))) return;
     var box = $('cards');
-    if (!n) { box.innerHTML = '<div class="empty">🎈 오늘은 할 일이 없어요</div>'; return; }
+    if (!n) { box.innerHTML = '<div class="empty">🎈 ' + (state.off ? '오늘은 ' + esc(UI.josa(state.off.reason || '쉬는 날', '이에요', '예요')) + '!<small>등교 준비를 안 해도 돼요</small>' : '오늘은 할 일이 없어요') + '</div>'; return; }
     var next = list.filter(function (t) { return ids.indexOf(t.id) === -1; })[0];
     box.innerHTML = list.map(function (t, i) {
       var done = ids.indexOf(t.id) !== -1, turn = t === next;

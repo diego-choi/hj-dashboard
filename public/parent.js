@@ -30,7 +30,7 @@
     var now = new Date(), list = L.tasksFor(s, now), done = s.checks[s.today] || [];
     var html = '<h2>오늘</h2><p class="chipsline">' + (list.map(function (t) {
       return '<span class="mini' + (done.indexOf(t.id) !== -1 ? ' ok' : '') + '">' + (done.indexOf(t.id) !== -1 ? '✓ ' : '') + esc(t.emoji + ' ' + t.title) + '</span>';
-    }).join('') || '오늘은 할 일이 없어요.') + '</p>';
+    }).join('') || (L.offOn(s, s.today) ? '오늘은 쉬는 날이에요. 등교 준비를 껐어요.' : '오늘은 할 일이 없어요.')) + '</p>';
     s.pending.forEach(function (d) {
       html += '<div class="row wait"><span><b>' + (d === s.today ? '오늘' : dayName(d)) + '</b> 할 일을 모두 마쳤어요</span><button type="button" class="holdable primary" data-confirm="' + d + '">확인 (꾹 2초)</button></div>';
     });
@@ -43,6 +43,13 @@
     if (!s.settings.spot) html += '<div class="row wait"><span>아이 화면에 보여 줄 <b>동네 날씨</b>를 정해 주세요</span><button type="button" id="goSpot">정하기</button></div>';
     html += '<p class="hint">도감 ' + Object.keys(s.owned).length + ' / ' + Dex.all.length + ' · 남은 볼 ' + s.balls.length + '개 · 확인한 날 ' + s.confirmed + '일</p>';
     $('today').innerHTML = html;
+    var tomorrow = L.dateKey(L.addDays(now, 1));
+    Array.prototype.forEach.call(document.querySelectorAll('[data-off]'), function (b) { b.disabled = !!L.offOn(s, b.getAttribute('data-off') === '0' ? s.today : tomorrow); });
+    $('offFrom').min = $('offTo').min = s.today;
+    $('offList').innerHTML = (s.offs || []).filter(function (o) { return o.to >= s.today; }).map(function (o) {
+      return '<div class="row"><span><b>' + (o.from === s.today && o.to === o.from ? '오늘' : dayName(o.from) + (o.to === o.from ? '' : ' ~ ' + dayName(o.to))) + '</b>' + (o.reason ? '<br>' + esc(o.reason) : '') +
+        '</span><button type="button" data-unoff="' + esc(o.id) + '">' + (o.from <= s.today ? '오늘부터 다시 켜기' : '취소') + '</button></div>';
+    }).join('');
     $('noteDate').min = s.today;
     if (!$('noteDate').value || $('noteDate').value < s.today) $('noteDate').value = noteDay(now);
     $('noteList').innerHTML = (s.notes || []).slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).map(function (n) {
@@ -74,6 +81,25 @@
     if (e.target.id === 'goSpot') { $('spotTitle').scrollIntoView(); return; }
     var b = e.target.closest('[data-grant]');
     if (b && sure(b, '한 번 더 눌러 주기')) Net.act({ type: 'grant', date: b.getAttribute('data-grant') }).then(function () { toast('볼을 선물했어요!'); }, failed);
+  });
+  /* 쉬는 날 */
+  var offing = false;
+  function addOff(from, to, reason) {
+    if (offing) return;
+    offing = true;
+    Net.act({ type: 'addOff', from: from, to: to, reason: reason }).then(function () { offing = false; $('offForm').reset(); toast('쉬는 날로 정했어요'); }, function (e) { offing = false; failed(e); });
+  }
+  $('offQuick').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-off]');
+    if (!b) return;
+    var key = L.dateKey(L.addDays(new Date(), +b.getAttribute('data-off')));
+    addOff(key, key, '');
+  });
+  $('offFrom').addEventListener('change', function () { if (!$('offTo').value || $('offTo').value < this.value) $('offTo').value = this.value; });
+  $('offForm').addEventListener('submit', function (e) { e.preventDefault(); addOff($('offFrom').value, $('offTo').value || $('offFrom').value, $('offReason').value); });
+  $('offList').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-unoff]');
+    if (b) Net.act({ type: 'deleteOff', id: b.getAttribute('data-unoff') }).then(function () { toast('등교 준비를 다시 켰어요'); }, failed);
   });
   var noting = false;
   $('noteForm').addEventListener('submit', function (e) {
