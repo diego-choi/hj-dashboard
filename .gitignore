@@ -2,3 +2,4 @@
 *.db-*
 *.before-restore-*.json
 backups/
+.claude/
