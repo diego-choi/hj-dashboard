@@ -42,3 +42,10 @@ test('쉼 화면은 출발 전후와 저녁에는 켜지지 않는다', function
   assert.deepEqual([rest(13, 0), rest(17, 59), rest(18, 0), rest(20, 59), rest(21, 0), rest(2, 0)], [true, true, false, false, true, true]);
   assert.equal(rest(6, 30, '08:20'), false);
 });
+test('화면은 할 일이 있는 날의 출발 전후 30분에만 켜 둔다', function () {
+  var s = L.defaults(); s.settings.depart = '08:30'; s.checks = {};
+  function awake(d, h, m) { return L.awakeTime(s, new Date(2026, 11, d, h, m)); }
+  assert.deepEqual([awake(28, 7, 59), awake(28, 8, 0), awake(28, 8, 30), awake(28, 8, 59), awake(28, 9, 0)], [false, true, true, true, false]);
+  assert.equal(awake(26, 8, 30), false);
+  s.offs = [{ id: 'o', from: '2026-12-28', to: '2026-12-28', reason: '방학' }]; assert.equal(awake(28, 8, 30), false);
+});

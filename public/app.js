@@ -53,6 +53,7 @@
     if (!Net.state()) return;
     var state = current(now);
     renderRest(state, now, hhmm);
+    keepAwake(Net.state().kidDevice && !document.hidden && L.awakeTime(state, now));
     window.Weather.setSpot(state.settings.spot);
     $('dexCount').textContent = Object.keys(Net.state().owned).length;
     renderTrip(state, now);
@@ -82,6 +83,22 @@
   function touch() { if ($('rest').hidden) touched = Date.now(); }
   ['touchstart', 'mousedown', 'keydown', 'wheel'].forEach(function (t) { document.addEventListener(t, touch, true); });
   $('rest').addEventListener('click', function () { touched = Date.now(); render(); });
+
+  /* 출발 전후에는 화면이 저절로 꺼지지 않게 한다. 지원하지 않는 브라우저에서는 기기 설정을 따른다. */
+  var awake = null, asking = false, wanted = false, retryAt = 0;
+  function keepAwake(on) {
+    wanted = !!on;
+    if (!wanted) { if (awake) { awake.release(); awake = null; } return; }
+    if (!navigator.wakeLock || awake || asking || Date.now() < retryAt) return;
+    asking = true;
+    navigator.wakeLock.request('screen').then(function (lock) {
+      asking = false;
+      if (!wanted) { lock.release(); return; }
+      awake = lock;
+      // 앱을 벗어나면 저절로 풀린다. 돌아오면 다음 render에서 다시 요청한다.
+      lock.addEventListener('release', function () { if (awake === lock) awake = null; });
+    }, function () { asking = false; retryAt = Date.now() + 15000; });
+  }
 
   function countdown(s, p, now, off) {
     var min = L.minutesLeft(s.depart, now);

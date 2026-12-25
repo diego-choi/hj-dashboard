@@ -70,6 +70,11 @@
   // 확인받은 날이 n일일 때까지 받은 EXP의 합
   function earned(n) { return n * GAME.DAY + Math.floor(n / GAME.BONUS_EVERY) * GAME.BONUS; }
 
+  // 화면이 저절로 꺼지지 않게 할 시간인가. 할 일이 있는 날의 출발 30분 전부터 30분 뒤까지.
+  function awakeTime(state, now) {
+    var left = minutesLeft(state.settings.depart, now);
+    return left <= 30 && left > -30 && progress(state, now).total > 0;
+  }
   // 쉼 화면을 띄워도 되는 시간인가. 출발 2시간 전~30분 뒤와 저녁 6~9시는 늘 켜 둔다.
   function restTime(depart, now) {
     var left = minutesLeft(depart, now), h = now.getHours();
@@ -155,7 +160,7 @@
     offOn: offOn, eventsFor: eventsFor,
     DAY_NAMES: DAY_NAMES, pad: pad, dateKey: dateKey, addDays: addDays, defaults: defaults,
     isTime: isTime, tasksFor: tasksFor,
-    progress: progress, restTime: restTime, minutesLeft: minutesLeft, duration: duration, timeLabel: timeLabel,
+    progress: progress, restTime: restTime, awakeTime: awakeTime, minutesLeft: minutesLeft, duration: duration, timeLabel: timeLabel,
     whenLabel: whenLabel, season: season, dust: dust, weatherIcon: weatherIcon, packing: packing
   };
 });
