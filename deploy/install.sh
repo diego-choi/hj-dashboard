@@ -21,6 +21,13 @@ case $(uname -m) in
   *) fail "지원하지 않는 CPU입니다." ;;
 esac
 
+step "필요한 프로그램 (Caddy, Node용 라이브러리)"
+export DEBIAN_FRONTEND=noninteractive
+if ! command -v caddy >/dev/null || ! dpkg -s libatomic1 >/dev/null 2>&1; then
+  apt-get -o DPkg::Lock::Timeout=300 update -q
+  apt-get -o DPkg::Lock::Timeout=300 install -y -q caddy libatomic1
+fi
+
 step "Node $NODE"
 if [ ! -x "/opt/node-$NODE/bin/node" ]; then
   tmp=$(mktemp -d)
@@ -29,6 +36,7 @@ if [ ! -x "/opt/node-$NODE/bin/node" ]; then
   install -d "/opt/node-$NODE"
   tar -xzf "$tmp/node.tar.gz" -C "/opt/node-$NODE" --strip-components=1 --no-same-owner
 fi
+"/opt/node-$NODE/bin/node" --version || fail "Node가 실행되지 않습니다."
 ln -sfn "/opt/node-$NODE" /opt/node
 
 step "앱 파일"
@@ -68,11 +76,6 @@ fi
 systemctl start pokedex-backup.service || fail "첫 백업에 실패했습니다."
 
 step "Caddy (HTTPS)"
-export DEBIAN_FRONTEND=noninteractive
-if ! command -v caddy >/dev/null; then
-  apt-get -o DPkg::Lock::Timeout=300 update -q
-  apt-get -o DPkg::Lock::Timeout=300 install -y -q caddy
-fi
 [ -f /etc/caddy/Caddyfile.orig ] || cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.orig
 sed "s/^example\.duckdns\.org {/$DOMAIN {/" "$SRC/deploy/Caddyfile" > /etc/caddy/Caddyfile
 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile || fail "Caddy 설정이 올바르지 않습니다."
