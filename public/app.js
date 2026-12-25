@@ -52,6 +52,7 @@
     }
     if (!Net.state()) return;
     var state = current(now);
+    renderRest(state, now, hhmm);
     window.Weather.setSpot(state.settings.spot);
     $('dexCount').textContent = Object.keys(Net.state().owned).length;
     renderTrip(state, now);
@@ -61,6 +62,26 @@
     renderReward(state, now);
     renderCards(state, now);
   }
+
+  /* 쉼 화면: 아이 기기를 쓰지 않는 시간에는 어두운 시계만 두고 2분마다 자리를 옮긴다. */
+  var REST_AFTER = 180000, REST_MOVE = 120000, touched = Date.now();
+  function renderRest(state, now, hhmm) {
+    var box = $('restBox'), on = Net.state().kidDevice && $('login').hidden && L.restTime(state.settings.depart, now) && now - touched >= REST_AFTER;
+    if ($('rest').hidden === !on && !on) return;
+    $('rest').hidden = !on;
+    $('kid').style.visibility = on ? 'hidden' : '';
+    if (!on) return;
+    var step = Math.floor(now / REST_MOVE);
+    if (!changed('rest', [hhmm, step, window.innerWidth].join())) return;
+    $('restClock').innerHTML = A.clock(hhmm);
+    $('restDate').textContent = $('date').textContent;
+    box.style.left = Math.round((window.innerWidth - box.offsetWidth) * (step * 37 % 101) / 100) + 'px';
+    box.style.top = Math.round((window.innerHeight - box.offsetHeight) * (step * 61 % 101) / 100) + 'px';
+  }
+  // 쉼 화면을 끄는 첫 터치가 뒤에 있는 버튼까지 누르지 않도록, 켜져 있을 때는 click에서만 끈다.
+  function touch() { if ($('rest').hidden) touched = Date.now(); }
+  ['touchstart', 'mousedown', 'keydown', 'wheel'].forEach(function (t) { document.addEventListener(t, touch, true); });
+  $('rest').addEventListener('click', function () { touched = Date.now(); render(); });
 
   function countdown(s, p, now, off) {
     var min = L.minutesLeft(s.depart, now);
@@ -100,7 +121,7 @@
       $('mon').innerHTML = id ? img(A.moving(id), Dex.get(id).name) : img(A.ball('normal'), '🥚');
       $('monName').textContent = id ? Dex.get(id).name : '???';
     }
-    gift(state.confirmed);
+    if ($('rest').hidden) gift(state.confirmed);
     if (!changed('buddy', JSON.stringify([p, ok, id, state.grown, state.exp, state.confirmed, state.owned]))) return;
     var pct = p.total ? Math.round(p.done / p.total * 100) : 0, need = id ? Play.need() : 0;
     $('level').textContent = id ? 'Lv. ' + L.levelOf(state.grown) : '';
@@ -305,6 +326,7 @@
   window.addEventListener('resize', function () { render(); });
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;
+    touched = Date.now();
     render(); window.Weather.update();
     if ($('login').hidden) sync();
   });

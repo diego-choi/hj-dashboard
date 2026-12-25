@@ -36,3 +36,9 @@ test('바깥 시간대 예보로 챙길 것을 정한다', function () {
   assert.deepEqual(names({ feel: 9, temp: 12, rain: 0, code: 0 }, 2), ['따뜻한 겉옷', '마스크']);
   assert.deepEqual(names({ feel: 30, temp: 29, rain: 0, code: 0 }), ['물통', '모자']);
 });
+test('쉼 화면은 출발 전후와 저녁에는 켜지지 않는다', function () {
+  function rest(h, m, depart) { return L.restTime(depart || '08:50', new Date(2026, 11, 28, h, m)); }
+  assert.deepEqual([rest(6, 49), rest(6, 50), rest(8, 50), rest(9, 19), rest(9, 20)], [true, false, false, false, true]);
+  assert.deepEqual([rest(13, 0), rest(17, 59), rest(18, 0), rest(20, 59), rest(21, 0), rest(2, 0)], [true, true, false, false, true, true]);
+  assert.equal(rest(6, 30, '08:20'), false);
+});
