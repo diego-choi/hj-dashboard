@@ -102,10 +102,9 @@ bash deploy/deploy.sh <사용자@VM주소> <도메인>
 
 자세한 순서와 주의할 점은 [deploy/README.md](deploy/README.md)에 있습니다.
 
-## 브랜치
+## 첫 버전
 
-- `main`: 서버 없이 iPad 한 대로 쓰던 첫 버전. GitHub Pages로 공개되어 있습니다.
-- `feat/pokedex-server`: 지금 쓰는 서버 버전. `main`에 합치면 파일 위치가 달라 GitHub Pages의 첫 버전은 열리지 않습니다.
+서버 없이 iPad 한 대로 쓰던 첫 버전은 커밋 `ec87564`에 있습니다. GitHub Pages로 열던 앱이며, 지금은 서버 버전으로 바뀌어 Pages에서는 열리지 않습니다.
 
 ## 더 읽을 것
 

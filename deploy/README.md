@@ -24,4 +24,3 @@ Ubuntu 24.04 기준. 2026-12-26에 Oracle Cloud 무료 VM에 설치했다. VM �
 - 비밀번호 설정, 복원, 백업은 반드시 `pokedex` 사용자와 같은 `DB_FILE`로 실행한다. root로 실행하면 서비스가 DB를 열지 못한다.
 - 무료 VM은 7일 동안 사용량이 적으면 회수될 수 있다. 새 VM에서 되살리려면 위 순서로 설치한 뒤 `pokedex` 서비스를 멈추고, `data.db-wal`과 `data.db-shm`이 남아 있지 않은지 확인하고, 백업 파일을 `pokedex` 소유의 `data.db`로 바꿔 넣는다.
 - Caddy는 Ubuntu가 자동으로 업데이트한다. Node는 `install.sh`의 버전과 체크섬을 바꿔 다시 설치한다.
-- `main`에 병합하면 파일 위치가 바뀌어 github.io 앱이 멈춘다. iPad를 새 주소로 옮긴 뒤 병합한다.
