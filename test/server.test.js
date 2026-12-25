@@ -47,16 +47,19 @@ test('쿠키 속성과 출처 검사', async () => {
   assert.equal((await c.post('/api/action', { x: 'a'.repeat(20000) })).status, 413);
   await s.stop();
 });
-test('아이는 체크하고, 부모가 확인하면 볼이 생기고, 두 번 눌러도 한 번만 쓰인다', async () => {
+test('아이는 체크하고, 부모가 확인하면 EXP가 생기고, 두 번 눌러도 한 번만 쓰인다', async () => {
   const s = await start(), { parent, kid } = await devices(s);
   assert.equal((await kid.get('/api/state')).data.role, 'kid');
   for (const a of [{ type: 'grant', date: '2026-12-28' }, { type: 'settings', value: {} }, { type: 'deleteTask', id: 't1' }]) assert.equal((await kid.act(a)).status, 403);
   assert.equal((await kid.get('/api/backup')).status, 401);
   assert.deepEqual((await checkAll(kid, '2026-12-28')).data.pending, ['2026-12-28']);
-  assert.equal((await parent.act({ type: 'confirm', date: '2026-12-28' })).data.balls.length, 1);
+  assert.equal((await parent.act({ type: 'confirm', date: '2026-12-28' })).data.exp, 200);
   await kid.act({ type: 'starter', id: 4 });
-  const two = await Promise.all([kid.act({ type: 'evolve', from: 4, to: 5 }), kid.act({ type: 'evolve', from: 4, to: 5 })]);
-  assert.deepEqual(two.map((r) => r.status).sort(), [200, 409]);
+  for (const a of [{ type: 'feed', amount: 50, had: 200 }, { type: 'buy', ball: 'normal' }]) {
+    const two = await Promise.all([kid.act(a), kid.act(a)]);
+    assert.deepEqual(two.map((r) => r.status).sort(), [200, 409]);
+  }
+  assert.equal((await kid.get('/api/state')).data.exp, 50);
   await s.stop();
 });
 test('iPad에서는 PIN으로 확인하고, 다섯 번 틀리면 5분 막힌다', async () => {
@@ -67,7 +70,7 @@ test('iPad에서는 PIN으로 확인하고, 다섯 번 틀리면 5분 막힌다'
   assert.equal(tries.filter((r) => r.status === 403).length, 4); assert.equal(tries.filter((r) => r.status === 429).length, 4);
   assert.equal((await kid.act(confirm, PIN)).status, 429);
   s.time.now += 5 * 60000 + 1;
-  assert.equal((await kid.act(confirm, PIN)).data.balls.length, 1);
+  assert.equal((await kid.act(confirm, PIN)).data.exp, 200);
   await s.stop();
 });
 test('로그인은 주소별로 열 번까지 틀릴 수 있다', async () => {

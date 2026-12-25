@@ -37,11 +37,11 @@
     var open = s.recent.filter(function (r) { return r.status === 'open'; });
     if (open.length) {
       html += '<details><summary>체크를 깜빡한 날 (' + open.length + ')</summary>' + open.map(function (r) {
-        return '<div class="row"><span>' + (r.date === s.today ? '오늘' : dayName(r.date)) + '</span><button type="button" data-grant="' + r.date + '">완료로 바꾸고 볼 주기</button></div>';
+        return '<div class="row"><span>' + (r.date === s.today ? '오늘' : dayName(r.date)) + '</span><button type="button" data-grant="' + r.date + '">완료로 바꾸고 EXP 주기</button></div>';
       }).join('') + '</details>';
     }
     if (!s.settings.spot) html += '<div class="row wait"><span>아이 화면에 보여 줄 <b>동네 날씨</b>를 정해 주세요</span><button type="button" id="goSpot">정하기</button></div>';
-    html += '<p class="hint">도감 ' + Object.keys(s.owned).length + ' / ' + Dex.all.length + ' · 남은 볼 ' + s.balls.length + '개 · 확인한 날 ' + s.confirmed + '일</p>';
+    html += '<p class="hint">도감 ' + Object.keys(s.owned).length + ' / ' + Dex.all.length + ' · 모은 EXP ' + (s.exp || 0) + ' · 확인한 날 ' + s.confirmed + '일</p>';
     $('today').innerHTML = html;
     var tomorrow = L.dateKey(L.addDays(now, 1));
     Array.prototype.forEach.call(document.querySelectorAll('[data-off]'), function (b) { b.disabled = !!L.offOn(s, b.getAttribute('data-off') === '0' ? s.today : tomorrow); });
@@ -70,7 +70,7 @@
   }
 
   window.UI.hold('[data-confirm]', function (b) {
-    Net.act({ type: 'confirm', date: b.getAttribute('data-confirm') }).then(function () { toast('확인했어요. 볼을 선물했어요!'); }, failed);
+    Net.act({ type: 'confirm', date: b.getAttribute('data-confirm') }).then(function () { toast('확인했어요. EXP를 선물했어요!'); }, failed);
   });
   // 되돌릴 수 없는 버튼은 한 번 더 눌러야 실행한다.
   function sure(b, text) {
@@ -81,7 +81,7 @@
   $('today').addEventListener('click', function (e) {
     if (e.target.id === 'goSpot') { $('spotTitle').scrollIntoView(); return; }
     var b = e.target.closest('[data-grant]');
-    if (b && sure(b, '한 번 더 눌러 주기')) Net.act({ type: 'grant', date: b.getAttribute('data-grant') }).then(function () { toast('볼을 선물했어요!'); }, failed);
+    if (b && sure(b, '한 번 더 눌러 주기')) Net.act({ type: 'grant', date: b.getAttribute('data-grant') }).then(function () { toast('EXP를 선물했어요!'); }, failed);
   });
   /* 쉬는 날 */
   var offing = false;

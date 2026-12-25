@@ -14,13 +14,26 @@ class GameError extends Error {
 }
 const fail = (message, status) => { throw new GameError(message, status); };
 
-const create = () => Object.assign(L.defaults(), { rev: 1, checks: {}, days: {}, balls: [], owned: {}, partner: 0 });
+const create = () => Object.assign(L.defaults(), { rev: 1, checks: {}, days: {}, balls: [], owned: {}, partner: 0, exp: L.GAME.DAY, grow: {} });
 const parseDay = (key) => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d, 12); };
 const isDay = (key) => typeof key === 'string' && /^\d{4}-\d\d-\d\d$/.test(key) && L.dateKey(parseDay(key)) === key;
 const inWindow = (key, now) => isDay(key) && key <= L.dateKey(now) && key >= L.dateKey(L.addDays(now, -KEEP_DAYS));
 const confirmedCount = (s) => Object.values(s.days).filter((v) => v === 'confirmed').length;
-// 포켓몬별로 함께 보낸 날 수. 이 기능이 없던 때 저장한 상태라면 지금까지의 날을 파트너와 보낸 것으로 본다.
-const bondOf = (s) => s.bond || (s.partner ? { [s.partner]: confirmedCount(s) } : {});
+const RANK = { normal: 0, super: 1, master: 2 };
+const count = (v) => Number.isInteger(v) && v >= 0;
+
+/* 예전에 저장한 상태에 새 항목을 채운다. */
+function upgrade(s) {
+  for (const key of ['notes', 'offs', 'plans']) s[key] = s[key] || [];
+  s.edits = s.edits || {};
+  if (!s.grow) {
+    // 볼을 바로 주던 때의 상태: 시작 선물을 주고, 진화한 포켓몬은 그 모습에 맞는 레벨로 옮긴다.
+    s.exp = L.GAME.DAY; s.grow = {};
+    for (const id of Object.keys(s.owned)) s.grow[id] = Math.max(Dex.startExp(id), 10 * ((s.bond || {})[id] || 0));
+  }
+  delete s.bond;
+  return s;
+}
 
 function recompute(s, key) {
   if (s.days[key] === 'confirmed') return;
@@ -32,19 +45,16 @@ function recompute(s, key) {
 
 function confirmDay(s, key) {
   s.days[key] = 'confirmed';
-  if (s.partner) s.bond[s.partner] = (s.bond[s.partner] || 0) + 1;
-  // 이미 가진 볼로 도감이 완성되면 쓸 곳 없는 볼은 더 주지 않는다.
-  if (Object.keys(s.owned).length + s.balls.length >= TOTAL) return;
-  const n = confirmedCount(s);
-  s.balls.push({ type: n % 25 === 0 ? 'master' : n % 5 === 0 ? 'super' : 'normal', date: key });
+  s.exp += L.GAME.DAY + (confirmedCount(s) % L.GAME.BONUS_EVERY ? 0 : L.GAME.BONUS);
 }
 
-/* 다음 볼로 만날 수 있는 무리. 비었으면 다음 무리로 넘어간다. */
-function meetPool(s, type) {
-  const left = (rank) => Dex.base(rank).filter((id) => !s.owned[id]);
-  const order = { master: [2, 1, 0], super: [1, 0], normal: [0, 1] }[type];
-  for (const rank of order) if (left(rank).length) return left(rank);
-  return Dex.evolutions(s.owned).length ? [] : left(2);
+// 아직 만나지 못한 포켓몬. rank: 0 보통, 1 희귀, 2 전설
+const unmet = (s, rank) => Dex.base(rank).filter((id) => !s.owned[id]);
+// 예전에 받아 둔 볼은 그 무리를 다 만났으면 다른 무리에서 나온다.
+const meetPool = (s, type) => ({ master: [2, 1, 0], super: [1, 0, 2], normal: [0, 1, 2] })[type].map((rank) => unmet(s, rank)).find((ids) => ids.length) || [];
+function pay(s, price) {
+  if (s.exp < price) fail('EXP가 모자라요. 미션을 더 하고 모아요!', 409);
+  s.exp -= price;
 }
 
 function draw(pool, count, rand) {
@@ -103,8 +113,28 @@ const ACTIONS = {
     if (Object.keys(s.owned).length) fail('이미 파트너가 있어요.', 409);
     if (!Dex.STARTERS.includes(a.id)) fail('고를 수 없는 포켓몬이에요.');
     s.owned[a.id] = L.dateKey(ctx.now); s.partner = a.id;
-    s.bond[a.id] = confirmedCount(s); // 파트너를 고르기 전에 확인받은 날도 쳐 준다.
+    s.grow[a.id] = 0;
   },
+  // 볼을 사면 바로 만날 후보가 정해진다. 쓰지 않은 볼이 있으면 더 살 수 없어 두 번 눌러도 한 번만 산다.
+  buy(s, a, ctx) {
+    if (!s.partner) fail('첫 파트너를 먼저 골라 주세요.', 409);
+    if (!Object.prototype.hasOwnProperty.call(RANK, a.ball)) fail('살 수 없는 볼이에요.');
+    if (s.balls.length) fail('가지고 있는 볼을 먼저 써 주세요.', 409);
+    const pool = unmet(s, RANK[a.ball]);
+    if (!pool.length) fail('이 볼로 만날 포켓몬은 모두 만났어요.', 409);
+    pay(s, L.GAME.PRICE[a.ball]);
+    s.balls.push({ type: a.ball, date: L.dateKey(ctx.now), offer: draw(pool, 3, ctx.rand) });
+  },
+  // had: 누를 때 화면에 보이던 EXP. 두 번 눌러 두 번 쓰는 일을 막는다.
+  feed(s, a) {
+    if (!s.partner) fail('첫 파트너를 먼저 골라 주세요.', 409);
+    if (!count(a.amount) || !a.amount || a.amount % L.GAME.FEED) fail('줄 수 없는 양이에요.');
+    if (a.had !== s.exp) fail('모은 EXP가 바뀌었어요. 다시 눌러 주세요.', 409);
+    if (s.grow[s.partner] + a.amount > L.GAME.MAX) fail('더 자랄 수 없어요.', 409);
+    pay(s, a.amount);
+    s.grow[s.partner] += a.amount;
+  },
+  // 예전에 받아 둔 볼
   meet(s, a, ctx) {
     const ball = useBall(s);
     if (ball.offer) return; // 다시 불러와도 후보를 바꾸지 않는다.
@@ -115,14 +145,15 @@ const ACTIONS = {
   pick(s, a, ctx) {
     const ball = useBall(s);
     if (!ball.offer || !ball.offer.includes(a.id)) fail('만날 수 없는 포켓몬이에요.', 409);
-    s.balls.shift(); s.owned[a.id] = L.dateKey(ctx.now);
+    s.balls.shift(); s.owned[a.id] = L.dateKey(ctx.now); s.grow[a.id] = 0;
   },
+  // 파트너가 충분히 자라면 진화한다. 성장은 새 모습으로 이어지고, 이전 모습은 처음부터 다시 키울 수 있다(이브이의 세 갈래).
   evolve(s, a, ctx) {
-    useBall(s);
-    if (!Dex.evolutions(s.owned).some((e) => e.from === a.from && e.to === a.to)) fail('진화할 수 없어요.', 409);
-    s.balls.shift(); s.owned[a.to] = L.dateKey(ctx.now);
-    s.bond[a.to] = s.bond[a.from] || 0; // 진화해도 레벨은 이어진다.
-    if (s.partner === a.from) s.partner = a.to;
+    const from = s.partner;
+    if (!Dex.evolutions(s.owned).some((e) => e.from === from && e.to === a.to)) fail('진화할 수 없어요.', 409);
+    if (s.grow[from] < Dex.evolveExp(from)) fail('조금 더 자라야 진화할 수 있어요.', 409);
+    s.owned[a.to] = L.dateKey(ctx.now);
+    s.grow[a.to] = s.grow[from]; s.grow[from] = 0; s.partner = a.to;
   },
   partner(s, a) {
     if (!Object.prototype.hasOwnProperty.call(s.owned, a.id)) fail('아직 만나지 못한 포켓몬이에요.');
@@ -248,11 +279,7 @@ function apply(state, action, { now, parent = false, rand = Math.random }) {
   const own = (o) => Object.prototype.hasOwnProperty.call(o, type);
   if (!own(ACTIONS) && !own(PARENT_ACTIONS)) fail('알 수 없는 요청이에요.');
   if (own(PARENT_ACTIONS) && !parent) fail('부모님만 할 수 있어요.', 403);
-  const s = structuredClone(state);
-  s.bond = bondOf(s);
-  s.offs = s.offs || [];
-  s.plans = s.plans || []; s.edits = s.edits || {};
-  s.notes = s.notes || []; // 알림 기능이 없던 때 저장한 상태
+  const s = upgrade(structuredClone(state));
   if (!s.since) s.since = L.dateKey(now); // 앱을 쓰기 시작한 날. 그 전날에는 볼을 주지 않는다.
   (ACTIONS[type] || PARENT_ACTIONS[type])(s, action, { now, rand });
   const oldest = L.dateKey(L.addDays(now, -KEEP_DAYS));
@@ -266,7 +293,8 @@ function apply(state, action, { now, parent = false, rand = Math.random }) {
 }
 
 /* 화면에 보낼 내용 */
-function view(s, now) {
+function view(state, now) {
+  const s = upgrade(structuredClone(state));
   const recent = [];
   for (let i = 0; i <= KEEP_DAYS; i++) {
     const key = L.dateKey(L.addDays(now, -i));
@@ -274,10 +302,10 @@ function view(s, now) {
     if (L.tasksFor(s, parseDay(key)).length || s.days[key]) recent.push({ date: key, status: s.days[key] || 'open' });
   }
   return {
-    rev: s.rev, today: L.dateKey(now), tasks: s.tasks, settings: s.settings, checks: s.checks, notes: s.notes || [], offs: s.offs || [], plans: s.plans || [], edits: s.edits || {},
+    rev: s.rev, today: L.dateKey(now), tasks: s.tasks, settings: s.settings, checks: s.checks, notes: s.notes, offs: s.offs, plans: s.plans, edits: s.edits,
     pending: Object.keys(s.days).filter((k) => s.days[k] === 'pending').sort(), recent,
-    confirmed: confirmedCount(s), balls: s.balls, owned: s.owned, partner: s.partner, bond: bondOf(s),
-    canMeet: s.balls.length ? meetPool(s, s.balls[0].type).length > 0 : false
+    confirmed: confirmedCount(s), balls: s.balls, owned: s.owned, partner: s.partner, exp: s.exp, grow: s.grow,
+    stock: { normal: unmet(s, 0).length, super: unmet(s, 1).length, master: unmet(s, 2).length }
   };
 }
 
@@ -285,7 +313,8 @@ function view(s, now) {
 function isState(s) {
   return !!s && Array.isArray(s.tasks) && Array.isArray(s.balls) && Number.isInteger(s.rev) &&
     [s.settings, s.checks, s.days, s.owned].every((x) => x && typeof x === 'object' && !Array.isArray(x)) &&
-    Object.keys(s.owned).every((id) => Dex.get(id));
+    Object.keys(s.owned).every((id) => Dex.get(id)) && (s.grow === undefined ||
+      (count(s.exp) && !!s.grow && typeof s.grow === 'object' && Object.keys(s.owned).every((id) => count(s.grow[id]))));
 }
 
 module.exports = { create, apply, view, isState, GameError, TOTAL };

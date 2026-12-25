@@ -64,6 +64,12 @@
     return { total: list.length, done: done, left: list.length - done };
   }
 
+  /* 포켓몬 키우기 규칙. 할 일 수와 상관없이 확인받은 하루에 100 EXP, 5일마다 보너스 100. */
+  var GAME = { DAY: 100, BONUS: 100, BONUS_EVERY: 5, FEED: 10, MAX: 950, PRICE: { normal: 100, super: 200, master: 500 } };
+  function levelOf(exp) { return 5 + Math.floor((exp || 0) / 10); }
+  // 확인받은 날이 n일일 때까지 받은 EXP의 합
+  function earned(n) { return n * GAME.DAY + Math.floor(n / GAME.BONUS_EVERY) * GAME.BONUS; }
+
   function minutesLeft(depart, now) {
     var p = depart.split(':');
     return (+p[0] * 60 + +p[1]) - (now.getHours() * 60 + now.getMinutes());
@@ -140,6 +146,7 @@
   }
 
   return {
+    GAME: GAME, levelOf: levelOf, earned: earned,
     offOn: offOn, eventsFor: eventsFor,
     DAY_NAMES: DAY_NAMES, pad: pad, dateKey: dateKey, addDays: addDays, defaults: defaults,
     isTime: isTime, tasksFor: tasksFor,

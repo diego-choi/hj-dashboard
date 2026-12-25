@@ -41,8 +41,15 @@
   var byId = {};
   LIST.forEach(function (r) { byId[r[0]] = { id: r[0], name: r[1], from: r[2], rank: r[3] }; });
   var all = LIST.map(function (r) { return byId[r[0]]; });
+  // 진화하는 데 필요한 성장 EXP: 첫 진화 Lv. 15(100), 두 번째 진화 Lv. 30(250)
+  var NEED = [0, 100, 250];
+  function stage(id) { var n = 0, p = byId[id]; while (p.from) { n++; p = byId[p.from]; } return n; }
   return {
     all: all,
+    // 이 모습이 되는 데 필요했던 성장 EXP
+    startExp: function (id) { return NEED[stage(id)]; },
+    evolves: function (id) { return all.some(function (p) { return p.from === id; }); },
+    evolveExp: function (id) { return NEED[stage(id) + 1]; },
     get: function (id) { return byId[id]; },
     base: function (rank) { return all.filter(function (p) { return !p.from && p.rank === rank; }).map(function (p) { return p.id; }); },
     // 가진 포켓몬(owned: {번호: 날짜})으로 지금 가능한 진화 목록

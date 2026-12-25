@@ -24,7 +24,7 @@
     </div>
     <div id="weather" class="panel" hidden></div>
     <button id="gear" type="button" aria-label="부모 페이지 열기. 2초간 누르세요"><span>⚙️</span></button>
-    <button id="openDex" type="button" aria-label="도감 열기"><span aria-hidden="true">📖</span><b id="dexCount"></b></button>
+    <button id="openDex" type="button" aria-label="도감 열기"><span aria-hidden="true">📖</span><small>도감</small><b id="dexCount"></b></button>
   </header>
   <div id="board">
     <div id="left">
@@ -41,9 +41,12 @@
       <button id="stage" type="button" aria-label="파트너 쓰다듬기"><span id="say"></span><span id="mon"></span><span id="plus" aria-hidden="true"></span></button>
       <div id="stats">
         <div class="who"><b id="monName"></b><b id="level"></b></div>
-        <div class="exp"><small>EXP</small><span class="gauge"><i id="fill"></i></span></div>
-        <p id="expText"></p>
-        <div id="stamps"></div>
+        <div class="exp"><small>성장</small><span class="gauge"><i id="growFill"></i></span></div>
+        <p id="growText"></p>
+        <div class="exp"><small>오늘 미션</small><span class="gauge today"><i id="fill"></i></span><small id="todayExp"></small></div>
+        <p id="stamps"></p>
+        <div class="wallet"><span>모은 EXP</span><b id="wallet"></b></div>
+        <div class="acts2" id="spend"><button type="button" data-play="grow">🍎 키우기</button><button type="button" data-play="shop">🛒 볼 상점</button><button type="button" data-play="mine">🔄 파트너</button></div>
         <div id="reward" hidden></div>
       </div>
     </section>

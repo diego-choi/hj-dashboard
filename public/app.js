@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var SPRITES = 'sprites-v1', PIN_LENGTH = 4, MAX_LEVEL = 100, LEVEL_KEY = 'pokedex-level';
+  var SPRITES = 'sprites-v1', PIN_LENGTH = 4, SEEN_KEY = 'pokedex-confirmed';
   var L = window.Logic, A = window.Art, Dex = window.Dex, Net = window.Net, Play = window.Play, UI = window.UI, $ = UI.$, esc = UI.esc, img = UI.img, toast = UI.toast;
 
   /* 포켓몬 이미지를 미리 받아 두어 오프라인에서도 보이게 한다. */
@@ -28,12 +28,11 @@
     last[name] = value;
     return true;
   }
-  function levelOf(s) { return Math.min(MAX_LEVEL, 1 + ((s.bond || {})[s.partner] || 0)); }
   // 서버 상태에 아직 보내지 못한 오늘 체크를 얹은 화면용 상태
   function current(now) {
     var s = Net.state(), day = L.dateKey(now), checks = {};
     checks[day] = Net.checks(day);
-    return { tasks: s.tasks, plans: s.plans, edits: s.edits, offs: s.offs, off: L.offOn(s, day), settings: s.settings, partner: s.partner, level: levelOf(s), confirmed: s.confirmed, owned: s.owned, balls: s.balls, pending: s.pending, recent: s.recent, notes: (s.notes || []).filter(function (n) { return n.date === day; }), checks: checks };
+    return { tasks: s.tasks, plans: s.plans, edits: s.edits, offs: s.offs, off: L.offOn(s, day), settings: s.settings, partner: s.partner, grown: (s.grow || {})[s.partner] || 0, exp: s.exp || 0, confirmed: s.confirmed, owned: s.owned, balls: s.balls, pending: s.pending, recent: s.recent, notes: (s.notes || []).filter(function (n) { return n.date === day; }), checks: checks };
   }
 
   function render() {
@@ -80,24 +79,18 @@
     $('departText').textContent = p.total ? '출발 ' + L.timeLabel(state.settings.depart) : '';
   }
 
-  /* 파트너 상태창: 할 일을 체크하면 EXP가 차고, 부모님이 확인하면 레벨이 오른다. */
+  /* 파트너 상태창: 미션을 마치고 부모님이 확인하면 EXP가 들어오고, 그 EXP로 키우거나 볼을 산다. */
   var petLine = '', petUntil = 0;
   function speak(line) { petLine = line; petUntil = Date.now() + 3500; }
   function isConfirmed(state, day) { return state.recent.some(function (r) { return r.date === day && r.status === 'confirmed'; }); }
   function mood(state, p, ok) {
     if (!state.partner) return '나를 골라 줄래?';
+    if (Play.ready()) return '몸이 간질간질… 진화할 것 같아!';
     if (!p.total) return '오늘은 푹 쉬자… 💤';
     if (ok) return '오늘도 고마워! 최고야!';
     if (!p.left) return '와, 다 했다! 배불러!';
     if (!p.done) return '배고파… 같이 시작하자!';
     return p.left === 1 ? '마지막 하나만 더!' : p.left + '개 남았어! 힘내!';
-  }
-  function stamps(state) {
-    // 볼은 도감을 다 채울 때까지만 나온다.
-    if (Object.keys(state.owned).length + state.balls.length >= Dex.all.length) return '';
-    var got = state.confirmed % 5, end = state.confirmed - got + 5, type = end % 25 ? 'super' : 'master', html = '';
-    for (var i = 1; i <= 5; i++) html += '<i class="' + (i <= got ? 'on' : '') + '">' + (i === 5 ? img(A.ball(type), '⭐️') : i <= got ? '✓' : i) + '</i>';
-    return '<small>' + Play.BALL[type] + '까지 <b>' + (5 - got) + '일</b></small><div>' + html + '</div>';
   }
   function renderBuddy(state, now) {
     var p = L.progress(state, now), ok = isConfirmed(state, L.dateKey(now)), id = state.partner;
@@ -107,24 +100,31 @@
       $('mon').innerHTML = id ? img(A.moving(id), Dex.get(id).name) : img(A.ball('normal'), '🥚');
       $('monName').textContent = id ? Dex.get(id).name : '???';
     }
-    if (!changed('buddy', JSON.stringify([p, ok, id, state.level, state.confirmed, state.balls.length, Object.keys(state.owned).length]))) return;
-    var top = state.level === MAX_LEVEL;
-    $('level').textContent = id ? 'Lv. ' + state.level : '';
-    $('fill').style.width = (p.total ? Math.round(p.done / p.total * 100) : 0) + '%';
+    gift(state.confirmed);
+    if (!changed('buddy', JSON.stringify([p, ok, id, state.grown, state.exp, state.confirmed, state.owned]))) return;
+    var pct = p.total ? Math.round(p.done / p.total * 100) : 0, need = id ? Play.need() : 0;
+    $('level').textContent = id ? 'Lv. ' + L.levelOf(state.grown) : '';
+    $('growFill').style.width = (id ? Math.min(100, Math.round(state.grown / (need || L.GAME.MAX) * 100)) : 0) + '%';
+    $('growText').textContent = !id ? '' : !need ? (Dex.evolves(id) ? '진화한 모습은 이미 도감에 있어요' : '다 자란 모습이에요!') : state.grown >= need ? '✨ 이제 진화할 수 있어요!' : 'Lv. ' + L.levelOf(need) + '에 진화! EXP ' + (need - state.grown) + ' 더 주기';
+    $('fill').style.width = pct + '%';
+    $('todayExp').textContent = !p.total ? '쉬는 날' : ok ? '받았어요!' : Math.round(pct * L.GAME.DAY / 100) + ' / ' + L.GAME.DAY;
     $('stage').className = !p.total ? 'rest' : !p.left ? 'happy' : '';
-    $('expText').textContent = !p.total ? '' : ok ? (top ? '최고 레벨이에요!' : '오늘 레벨 업 완료!') : !p.left ? '부모님이 확인하면 레벨 업!' : '할 일을 ' + p.left + '개 더 하면 가득 차요';
-    $('stamps').innerHTML = stamps(state);
-    if (id) levelUp(id, state.level);
+    var every = L.GAME.BONUS_EVERY, got = state.confirmed % every, dots = '';
+    for (var i = 0; i < every; i++) dots += '<i class="' + (i < got ? 'on' : '') + '">' + (i === every - 1 ? '🎁' : i < got ? '✓' : '') + '</i>';
+    $('stamps').innerHTML = '<small>보너스 +' + L.GAME.BONUS + '까지 <b>' + (every - got) + '일</b></small><span>' + dots + '</span>';
+    $('wallet').textContent = state.exp;
+    $('spend').hidden = !id; $('spend').className = 'acts2' + (id && need && state.grown >= need ? ' ready' : '');
   }
   // 휴대폰에서 확인한 경우에도 아이가 화면을 볼 때 한 번 알려 준다.
-  function levelUp(id, level) {
+  function gift(confirmed) {
     var seen = null;
-    try { seen = JSON.parse(localStorage.getItem(LEVEL_KEY)); } catch (e) { /* 처음으로 본다 */ }
-    if (seen && seen.id === id && seen.level === level) return;
-    try { localStorage.setItem(LEVEL_KEY, JSON.stringify({ id: id, level: level })); } catch (e) { return; }
-    if (!seen || seen.id !== id || level < seen.level) return;
-    toast('🎉 레벨 업! ' + UI.josa(Dex.get(id).name, '이', '가') + ' Lv. ' + level + '이 되었어요!');
-    cheer('LEVEL UP!');
+    try { seen = localStorage.getItem(SEEN_KEY); } catch (e) { return; }
+    if (seen === String(confirmed)) return;
+    try { localStorage.setItem(SEEN_KEY, confirmed); } catch (e) { return; }
+    if (seen === null || confirmed < +seen) return;
+    var got = L.earned(confirmed) - L.earned(+seen);
+    toast('🎉 ' + got + ' EXP를 받았어요!' + (Math.floor(confirmed / 5) > Math.floor(+seen / 5) ? ' 보너스도 들어 있어요!' : ''));
+    cheer('+' + got + ' EXP');
   }
   function cheer(text) {
     $('mon').className = ''; $('plus').className = ''; void $('mon').offsetWidth;
@@ -201,14 +201,23 @@
     if (!card) return;
     var now = new Date(), id = card.getAttribute('data-id'), day = L.dateKey(now), on = Net.checks(day).indexOf(id) === -1;
     Net.check(day, id, on);
-    if (on && Net.state().partner) { speak(['냠냠! 힘이 난다!', '우와, 잘했어!', '좋았어! 다음은 뭐야?'][petCount++ % 3]); cheer('+EXP'); }
+    if (on && Net.state().partner) {
+      speak(['냠냠! 힘이 난다!', '우와, 잘했어!', '좋았어! 다음은 뭐야?'][petCount++ % 3]);
+      // 하루 100 EXP를 할 일 수로 나눈 몫. 실제로는 부모님이 확인할 때 들어온다.
+      var g = L.progress(current(now), now), share = function (n) { return Math.round(n / g.total * L.GAME.DAY); };
+      cheer('+' + (share(g.done) - share(g.done - 1)) + ' EXP');
+    }
     if (!on) petUntil = 0;
     render();
     if (!on) return;
     if (!L.progress(current(now), now).left) party();
   });
   $('reward').addEventListener('click', function (e) { if (e.target.closest('#useBall')) Play.start(); });
-  $('openDex').addEventListener('click', Play.openDex);
+  $('openDex').addEventListener('click', function () { Play.openDex(false); });
+  $('spend').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-play]'), what = b && b.getAttribute('data-play');
+    if (what === 'mine') Play.openDex(true); else if (what) Play.open(what);
+  });
 
   var partyTimer;
   function party() {
@@ -218,7 +227,7 @@
     }
     $('confetti').innerHTML = bits;
     $('partyPokes').innerHTML = Net.state().partner ? img(A.big(Net.state().partner), '🎉') : '';
-    $('partyText').textContent = '부모님께 보여 드리고 확인받아요!' + (min > 0 ? ' 출발까지 ' + L.duration(min) + ' 남았어요' : '');
+    $('partyText').textContent = '부모님께 보여 드리고 EXP를 받아요!' + (min > 0 ? ' 출발까지 ' + L.duration(min) + ' 남았어요' : '');
     $('party').hidden = false;
     clearTimeout(partyTimer);
     partyTimer = setTimeout(closeParty, 12000);
@@ -250,7 +259,7 @@
     // 아직 보내지 못한 체크가 있으면 먼저 보낸다.
     Net.refresh().then(function () { return Net.act({ type: 'confirm', date: pinDay }, code); }).then(function () {
       pinBusy = false; $('pin').hidden = true; closeParty();
-      if (Net.state().balls.length) Play.start(); else toast('확인했어요!');
+      if (!Play.busy()) Play.start();
     }, function (e) {
       pinBusy = false; pin = ''; paintPin();
       if ($('pin').hidden) toast(e.message); else { $('pinError').textContent = e.message; $('pinError').hidden = false; }
