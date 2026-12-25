@@ -100,9 +100,9 @@ test('어떻게 써도 170일 안팎에 완성되고, 날마다 할 일이 있�
   }
 });
 test('할 일 입력을 검사하고 오늘 상태를 다시 계산한다', () => {
-  let s = checkAll(G.create()); const ok = { title: ' 물통 ', emoji: '💧', days: [1, 1, 9], date: null };
+  let s = checkAll(G.create()); const ok = { title: ' 물통 ', emoji: '💧', daily: false, days: [1, 1, 9], date: null };
   s = run(s, { type: 'saveTask', task: ok });
-  assert.deepEqual(s.tasks[4], { id: 'n1', title: '물통', emoji: '💧', days: [1], date: null });
+  assert.deepEqual(s.tasks[4], { id: 'n1', title: '물통', emoji: '💧', daily: false, days: [1], date: null });
   assert.equal(G.view(s, MON).pending.length, 0);
   assert.equal(G.view(run(s, { type: 'deleteTask', id: 'n1' }), MON).pending.length, 1);
   for (const bad of [{ title: '' }, { title: 'a'.repeat(15) }, { days: [] }, { date: '2026-12-27' }, { date: '2026-02-31' }, { emoji: '' }]) assert.throws(() => run(s, { type: 'saveTask', task: { ...ok, ...bad } }));
@@ -198,4 +198,30 @@ test('일정은 매주 반복되고, 그날만 쉬거나 바꿀 수 있다', () 
   // 쉬는 날에는 학교 일정만 숨는다.
   assert.deepEqual(at(run(s, { type: 'addOff', from: '2026-12-28', to: '2026-12-28' }), 0), ['14:00태권도/도복', '16:30치과/엄마랑']);
   assert.equal(G.view(s, MON).plans.length, 3); assert.equal(school, 'p2');
+});
+test('등교 준비와 매일 할 일을 따로 끈다', () => {
+  const ALL = [0, 1, 2, 3, 4, 5, 6], ids = (s, n, area) => L.tasksFor(s, day(n), area).map((t) => t.id).join();
+  const off = (s, from, to, all) => run(s, { type: 'addOff', from, to, reason: '', all });
+  let s = run(G.create(), { type: 'saveTask', task: { title: '책 읽기', emoji: '📚', days: ALL, daily: true } });
+  s = run(s, { type: 'saveTask', task: { title: '숙제', emoji: '✏️', days: [1], daily: 'yes' } }); assert.equal(s.tasks[5].daily, false);
+  s = run(s, { type: 'deleteTask', id: 'n2' });
+  // 예전 할 일은 등교 준비로 본다. 주말에는 매일 할 일만 나온다.
+  assert.equal(ids(s, 0), 't1,t2,t3,t4,n1'); assert.equal(ids(s, 0, 'school'), 't1,t2,t3,t4'); assert.equal(ids(s, 5), 'n1'); assert.equal(ids(s, 5, 'school'), '');
+  // 등교 준비만 마치면 확인할 수 없고, 모두 마치면 하루 한 번 100 EXP
+  let x = ['t1', 't2', 't3', 't4'].reduce((a, id) => run(a, { type: 'check', date: '2026-12-28', id, on: true }), s);
+  assert.deepEqual(G.view(x, MON).pending, []);
+  x = run(x, { type: 'check', date: '2026-12-28', id: 'n1', on: true }); assert.deepEqual(G.view(x, MON).pending, ['2026-12-28']);
+  x = run(x, { type: 'confirm', date: '2026-12-28' }); assert.equal(x.exp, 200);
+  // 방학에는 매일 할 일만으로 100 EXP. 그 안의 하루는 모두 끌 수 있다.
+  let v = off(s, '2026-12-28', '2027-01-20', false); assert.equal(ids(v, 0), 'n1');
+  assert.throws(() => off(v, '2027-01-02', '2027-01-02', false), (e) => e.status === 409);
+  const sick = off(v, '2026-12-29', '2026-12-29', true); assert.equal(ids(sick, 1), ''); assert.equal(ids(sick, 2), 'n1'); assert.equal(L.offOn(sick, '2026-12-29').all, true);
+  assert.throws(() => off(sick, '2026-12-29', '2026-12-30', true), (e) => e.status === 409);
+  assert.equal(ids(run(sick, { type: 'deleteOff', id: L.offOn(sick, '2026-12-29').id }), 1), 'n1');
+  v = run(run(v, { type: 'check', date: '2026-12-28', id: 'n1', on: true }), { type: 'confirm', date: '2026-12-28' }); assert.equal(v.exp, 200);
+  // 화면 유지는 등교 준비가 있는 날에만
+  const at = new Date(2026, 11, 28, 8, 40), view = (y) => ({ ...y, checks: {} }); assert.equal(L.awakeTime(view(s), at), true); assert.equal(L.awakeTime(view(off(s, '2026-12-28', '2026-12-28', false)), at), false);
+  // 순서는 같은 영역 안에서만 바뀐다.
+  assert.equal(run(s, { type: 'moveTask', id: 't4', dir: 'down' }).tasks.map((t) => t.id).join(), 't1,t2,t3,t4,n1');
+  assert.equal(run(s, { type: 'moveTask', id: 't4', dir: 'up' }).tasks.map((t) => t.id).join(), 't1,t2,t4,t3,n1'); run(s, { type: 'moveTask', id: 'zz', dir: 'up' });
 });

@@ -33,7 +33,8 @@
   </section>
   <section class="block" id="offBlock">
     <h2>쉬는 날</h2>
-    <p class="hint">공휴일, 방학, 체험학습처럼 등교하지 않는 날에는 할 일이 나오지 않아요. 모은 EXP와 레벨은 그대로예요.</p>
+    <p class="hint">공휴일이나 방학에는 등교 준비만 끄고, 여행이나 아픈 날에는 모두 끄세요. 모은 EXP와 레벨은 그대로예요.</p>
+    <div class="chips" id="offScope"><button type="button" data-scope="school">🎒 등교 준비만 끄기</button><button type="button" data-scope="all">모두 끄기</button></div>
     <p class="tools" id="offQuick"><button type="button" data-off="0">오늘 쉬기</button> <button type="button" data-off="1">내일 쉬기</button></p>
     <details><summary>날짜나 기간으로 정하기</summary>
       <form id="offForm" autocomplete="off">
@@ -104,6 +105,10 @@
     <div class="bar"><h2 id="formTitle"></h2><span><button id="cancel" type="button">취소</button> <button type="submit" class="primary">저장</button></span></div>
     <p id="error" role="alert" hidden></p>
     <label>할 일<input id="fTitle" type="text" maxlength="14" placeholder="예: 체육복 챙기기"></label>
+    <div class="field"><span class="cap">영역</span>
+      <div class="chips" id="fArea"><button type="button" data-area="school">🎒 등교 준비</button><button type="button" data-area="daily">🏠 매일 할 일</button></div>
+      <p class="hint">등교 준비는 쉬는 날에 숨고, 매일 할 일은 쉬는 날에도 나와요.</p>
+    </div>
     <div class="field"><span class="cap">언제</span>
       <div class="chips" id="fMode"><button type="button" data-mode="week">요일마다</button><button type="button" data-mode="once">하루만</button></div>
       <div class="chips" id="fDays"></div>

@@ -34,9 +34,10 @@
 
   function isTime(s) { return typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s); }
 
-  // 부모가 정한 쉬는 날이면 그 항목을, 아니면 undefined를 돌려준다.
+  // 부모가 정한 쉬는 날이면 그 항목을, 아니면 undefined를 돌려준다. 모두 끈 날(all)이 등교 준비만 끈 날보다 앞선다.
   function offOn(state, key) {
-    return (state.offs || []).filter(function (o) { return o.from <= key && key <= o.to; })[0];
+    var hit = (state.offs || []).filter(function (o) { return o.from <= key && key <= o.to; });
+    return hit.filter(function (o) { return o.all; })[0] || hit[0];
   }
 
   // 그날의 일정. 매주 시간표에 그날만 바꾼 내용(휴원·변경)을 얹어 시간순으로 돌려준다.
@@ -50,16 +51,20 @@
     }).sort(function (a, b) { return a.time < b.time ? -1 : a.time > b.time ? 1 : 0; });
   }
 
-  function tasksFor(state, now) {
-    var key = dateKey(now), day = now.getDay();
-    if (offOn(state, key)) return [];
-    return state.tasks.filter(function (t) {
-      return t.date ? t.date === key : t.days.indexOf(day) !== -1;
+  // 할 일의 영역: 등교 준비(school)는 쉬는 날에 숨기고, 매일 할 일(daily)은 모두 끈 날에만 숨긴다.
+  function areaOf(t) { return t.daily ? 'daily' : 'school'; }
+  function tasksFor(state, now, area) {
+    var key = dateKey(now), day = now.getDay(), off = offOn(state, key);
+    if (off && off.all) return [];
+    var list = state.tasks.filter(function (t) {
+      return (t.date ? t.date === key : t.days.indexOf(day) !== -1) && !(off && !t.daily);
     });
+    function only(a) { return area && area !== a ? [] : list.filter(function (t) { return areaOf(t) === a; }); }
+    return only('school').concat(only('daily'));
   }
 
-  function progress(state, now) {
-    var list = tasksFor(state, now), ids = state.checks[dateKey(now)] || [];
+  function progress(state, now, area) {
+    var list = tasksFor(state, now, area), ids = state.checks[dateKey(now)] || [];
     var done = list.filter(function (t) { return ids.indexOf(t.id) !== -1; }).length;
     return { total: list.length, done: done, left: list.length - done };
   }
@@ -70,10 +75,10 @@
   // 확인받은 날이 n일일 때까지 받은 EXP의 합
   function earned(n) { return n * GAME.DAY + Math.floor(n / GAME.BONUS_EVERY) * GAME.BONUS; }
 
-  // 화면이 저절로 꺼지지 않게 할 시간인가. 할 일이 있는 날의 출발 30분 전부터 30분 뒤까지.
+  // 화면이 저절로 꺼지지 않게 할 시간인가. 등교 준비가 있는 날의 출발 30분 전부터 30분 뒤까지.
   function awakeTime(state, now) {
     var left = minutesLeft(state.settings.depart, now);
-    return left <= 30 && left > -30 && progress(state, now).total > 0;
+    return left <= 30 && left > -30 && progress(state, now, 'school').total > 0;
   }
   // 쉼 화면을 띄워도 되는 시간인가. 출발 2시간 전~30분 뒤와 저녁 6~9시는 늘 켜 둔다.
   function restTime(depart, now) {
@@ -170,7 +175,7 @@
     GAME: GAME, levelOf: levelOf, earned: earned,
     offOn: offOn, eventsFor: eventsFor,
     DAY_NAMES: DAY_NAMES, pad: pad, dateKey: dateKey, addDays: addDays, defaults: defaults,
-    isTime: isTime, tasksFor: tasksFor,
+    isTime: isTime, tasksFor: tasksFor, areaOf: areaOf,
     progress: progress, restTime: restTime, awakeTime: awakeTime, minutesLeft: minutesLeft, duration: duration, timeLabel: timeLabel, timeRange: timeRange, eventPast: eventPast,
     whenLabel: whenLabel, season: season, dust: dust, weatherIcon: weatherIcon, packing: packing
   };

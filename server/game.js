@@ -71,7 +71,7 @@ function cleanTask(input, now) {
   const t = input || {};
   const title = typeof t.title === 'string' ? t.title.trim() : '';
   if (!title || title.length > 14) fail('할 일을 1~14자로 적어 주세요.');
-  return { title, emoji: cleanEmoji(t.emoji), ...cleanWhen(t, now) };
+  return { title, emoji: cleanEmoji(t.emoji), daily: t.daily === true, ...cleanWhen(t, now) };
 }
 
 // 할 일과 일정이 함께 쓰는 '언제' 검사
@@ -191,8 +191,10 @@ const PARENT_ACTIONS = {
     recompute(s, L.dateKey(ctx.now));
   },
   moveTask(s, a, ctx) {
-    // 지난 하루짜리 할 일은 화면에 없으므로 건너뛰고 보이는 것끼리 바꾼다.
-    const seen = s.tasks.filter((t) => !t.date || t.date >= L.dateKey(ctx.now));
+    // 지난 하루짜리 할 일은 화면에 없으므로 건너뛰고, 같은 영역에서 보이는 것끼리 바꾼다.
+    const task = s.tasks.find((t) => t.id === a.id);
+    if (!task) return;
+    const seen = s.tasks.filter((t) => (!t.date || t.date >= L.dateKey(ctx.now)) && L.areaOf(t) === L.areaOf(task));
     const i = seen.findIndex((t) => t.id === a.id), other = seen[i + (a.dir === 'up' ? -1 : 1)];
     if (i === -1 || !other) return;
     const x = s.tasks.indexOf(seen[i]), y = s.tasks.indexOf(other);
@@ -207,17 +209,18 @@ const PARENT_ACTIONS = {
     s.notes.push({ id: 'm' + s.seq, date: a.date, text });
   },
   deleteNote(s, a) { s.notes = s.notes.filter((n) => n.id !== a.id); },
-  // 등교하지 않는 날(공휴일, 방학 등). 그동안 할 일이 나오지 않는다.
+  // 쉬는 날. 등교 준비만 끄거나(공휴일, 방학), all이면 매일 할 일까지 끈다(여행, 아픈 날).
+  // 방학 중 하루만 모두 끌 수 있게, 끄는 범위가 다르면 겹쳐도 된다.
   addOff(s, a, ctx) {
-    const reason = typeof a.reason === 'string' ? a.reason.trim().replace(/\s+/g, ' ') : '';
+    const all = a.all === true, reason = typeof a.reason === 'string' ? a.reason.trim().replace(/\s+/g, ' ') : '';
     if (reason.length > 10) fail('이유는 10자까지 적을 수 있어요.');
     if (!isDay(a.from) || !isDay(a.to) || a.from < L.dateKey(ctx.now)) fail('오늘이나 그 이후 날짜를 골라 주세요.');
     if (a.to < a.from) fail('끝나는 날이 시작하는 날보다 빨라요.');
     if (a.to > L.dateKey(L.addDays(parseDay(a.from), MAX_OFF_DAYS - 1))) fail('한 번에 100일까지 정할 수 있어요.');
-    if (s.offs.some((o) => o.from <= a.to && a.from <= o.to)) fail('이미 쉬는 날로 정한 날이 들어 있어요.', 409);
+    if (s.offs.some((o) => !!o.all === all && o.from <= a.to && a.from <= o.to)) fail('이미 쉬는 날로 정한 날이 들어 있어요.', 409);
     if (s.offs.length >= MAX_OFFS) fail('쉬는 날은 20개까지 정할 수 있어요.');
     s.seq = (s.seq || 0) + 1;
-    s.offs.push({ id: 'o' + s.seq, from: a.from, to: a.to, reason });
+    s.offs.push({ id: 'o' + s.seq, from: a.from, to: a.to, reason, all });
     s.offs.sort((x, y) => (x.from < y.from ? -1 : 1));
     recompute(s, L.dateKey(ctx.now));
   },

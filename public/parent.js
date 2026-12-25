@@ -19,7 +19,7 @@
   }
   // 오후에는 보통 다음 날 알림을 적으므로 내일을 먼저 고른다.
   function noteDay(now) { return L.dateKey(L.addDays(now, now.getHours() >= 14 ? 1 : 0)); }
-  var shown = '', devicesAt = 0;
+  var shown = '', devicesAt = 0, offAll = false, AREA = { school: '🎒 등교 준비', daily: '🏠 매일 할 일' };
   function render() {
     var s = Net.state();
     if (!s || s.role !== 'parent') return;
@@ -29,9 +29,14 @@
     if (sig === shown) return;
     shown = sig;
     var now = new Date(), list = L.tasksFor(s, now), done = s.checks[s.today] || [];
-    var html = '<h2>오늘</h2><p class="chipsline">' + (list.map(function (t) {
+    var off = L.offOn(s, s.today);
+    function chips(area) {
+      var part = list.filter(function (t) { return L.areaOf(t) === area; });
+      return part.length ? '<p class="chipsline"><b>' + AREA[area] + '</b> ' + part.map(function (t) {
       return '<span class="mini' + (done.indexOf(t.id) !== -1 ? ' ok' : '') + '">' + (done.indexOf(t.id) !== -1 ? '✓ ' : '') + esc(t.emoji + ' ' + t.title) + '</span>';
-    }).join('') || (L.offOn(s, s.today) ? '오늘은 쉬는 날이에요. 등교 준비를 껐어요.' : '오늘은 할 일이 없어요.')) + '</p>';
+      }).join('') + '</p>' : '';
+    }
+    var html = '<h2>오늘</h2>' + (off ? '<p class="chipsline">오늘은 쉬는 날이에요. ' + (off.all ? '할 일을 모두' : '등교 준비를') + ' 껐어요.</p>' : list.length ? '' : '<p class="chipsline">오늘은 할 일이 없어요.</p>') + chips('school') + chips('daily');
     s.pending.forEach(function (d) {
       html += '<div class="row wait"><span><b>' + (d === s.today ? '오늘' : dayName(d)) + '</b> 할 일을 모두 마쳤어요</span><button type="button" class="holdable primary" data-confirm="' + d + '">확인 (꾹 2초)</button></div>';
     });
@@ -45,10 +50,14 @@
     html += '<p class="hint">도감 ' + Object.keys(s.owned).length + ' / ' + Dex.all.length + ' · 모은 EXP ' + (s.exp || 0) + ' · 확인한 날 ' + s.confirmed + '일</p>';
     $('today').innerHTML = html;
     var tomorrow = L.dateKey(L.addDays(now, 1));
-    Array.prototype.forEach.call(document.querySelectorAll('[data-off]'), function (b) { b.disabled = !!L.offOn(s, b.getAttribute('data-off') === '0' ? s.today : tomorrow); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-scope]'), function (b) { var on = (b.getAttribute('data-scope') === 'all') === offAll; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-off]'), function (b) {
+      var o = L.offOn(s, b.getAttribute('data-off') === '0' ? s.today : tomorrow);
+      b.disabled = !!o && (o.all || !offAll);
+    });
     $('offFrom').min = $('offTo').min = s.today;
     $('offList').innerHTML = (s.offs || []).filter(function (o) { return o.to >= s.today; }).map(function (o) {
-      return '<div class="row"><span><b>' + (o.from === s.today && o.to === o.from ? '오늘' : dayName(o.from) + (o.to === o.from ? '' : ' ~ ' + dayName(o.to))) + '</b>' + (o.reason ? '<br>' + esc(o.reason) : '') +
+      return '<div class="row"><span><b>' + (o.from === s.today && o.to === o.from ? '오늘' : dayName(o.from) + (o.to === o.from ? '' : ' ~ ' + dayName(o.to))) + '</b> <i>' + (o.all ? '모두' : '등교 준비만') + '</i>' + (o.reason ? '<br>' + esc(o.reason) : '') +
         '</span><button type="button" data-unoff="' + esc(o.id) + '">' + (o.from <= s.today ? '오늘부터 다시 켜기' : '취소') + '</button></div>';
     }).join('');
     if (window.Plans) window.Plans.render();
@@ -62,12 +71,15 @@
     $('spotNow').textContent = spot ? '✓ ' + spot.name + ' 날씨를 보여 주고 있어요' : '아직 정하지 않았어요. 동네를 고르면 아이 화면에 날씨와 챙길 것이 나와요.';
     $('sOff').hidden = !spot;
     var tasks = s.tasks.filter(function (t) { return !t.date || t.date >= s.today; });
-    $('list').innerHTML = tasks.map(function (t, i) {
+    $('list').innerHTML = ['school', 'daily'].map(function (area) {
+      var part = tasks.filter(function (t) { return L.areaOf(t) === area; });
+      return '<li class="area">' + AREA[area] + '</li>' + (part.map(function (t, i) {
       return '<li data-id="' + esc(t.id) + '"><span class="emo" aria-hidden="true">' + esc(t.emoji) + '</span><div class="txt">' + esc(t.title) + '<small>' + esc(L.whenLabel(t, now)) + '</small></div><span class="acts">' +
         '<button type="button" data-act="up" aria-label="위로"' + (i ? '' : ' disabled') + '>▲</button>' +
-        '<button type="button" data-act="down" aria-label="아래로"' + (i < tasks.length - 1 ? '' : ' disabled') + '>▼</button>' +
+        '<button type="button" data-act="down" aria-label="아래로"' + (i < part.length - 1 ? '' : ' disabled') + '>▼</button>' +
         '<button type="button" data-act="edit">수정</button><button type="button" data-act="del" class="del">삭제</button></span></li>';
-    }).join('') || '<li>할 일이 없어요. ‘추가’를 눌러 주세요.</li>';
+      }).join('') || '<li class="none">아직 없어요. ‘추가’를 눌러 주세요.</li>');
+    }).join('');
   }
 
   window.UI.hold('[data-confirm]', function (b) {
@@ -89,8 +101,9 @@
   function addOff(from, to, reason) {
     if (offing) return;
     offing = true;
-    Net.act({ type: 'addOff', from: from, to: to, reason: reason }).then(function () { offing = false; $('offForm').reset(); toast('쉬는 날로 정했어요'); }, function (e) { offing = false; failed(e); });
+    Net.act({ type: 'addOff', from: from, to: to, reason: reason, all: offAll }).then(function () { offing = false; offAll = false; shown = ''; render(); $('offForm').reset(); toast('쉬는 날로 정했어요'); }, function (e) { offing = false; failed(e); });
   }
+  $('offScope').addEventListener('click', function (e) { var b = e.target.closest('[data-scope]'); if (b) { offAll = b.getAttribute('data-scope') === 'all'; shown = ''; render(); } });
   $('offQuick').addEventListener('click', function (e) {
     var b = e.target.closest('[data-off]');
     if (!b) return;
@@ -101,7 +114,7 @@
   $('offForm').addEventListener('submit', function (e) { e.preventDefault(); addOff($('offFrom').value, $('offTo').value || $('offFrom').value, $('offReason').value); });
   $('offList').addEventListener('click', function (e) {
     var b = e.target.closest('[data-unoff]');
-    if (b) Net.act({ type: 'deleteOff', id: b.getAttribute('data-unoff') }).then(function () { toast('등교 준비를 다시 켰어요'); }, failed);
+    if (b) Net.act({ type: 'deleteOff', id: b.getAttribute('data-unoff') }).then(function () { toast('다시 켰어요'); }, failed);
   });
   var noting = false;
   $('noteForm').addEventListener('submit', function (e) {
@@ -180,8 +193,8 @@
   function openForm(task) {
     var now = new Date();
     draft = task
-      ? { id: task.id, once: !!task.date, days: task.days.slice(), emoji: task.emoji }
-      : { id: null, once: false, days: [1, 2, 3, 4, 5], emoji: '⭐️' };
+      ? { id: task.id, once: !!task.date, days: task.days.slice(), emoji: task.emoji, daily: !!task.daily }
+      : { id: null, once: false, days: [1, 2, 3, 4, 5], emoji: '⭐️', daily: false };
     $('formTitle').textContent = task ? '할 일 수정' : '할 일 추가';
     $('fTitle').value = task ? task.title : '';
     $('fDate').min = L.dateKey(now);
@@ -198,6 +211,7 @@
         b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on);
       });
     }
+    mark('data-area', function (v) { return (v === 'daily') === draft.daily; });
     mark('data-mode', function (v) { return (v === 'once') === draft.once; });
     mark('data-day', function (v) { return draft.days.indexOf(+v) !== -1; });
     mark('data-emoji', function (v) { return v === draft.emoji; });
@@ -206,7 +220,12 @@
   $('form').addEventListener('click', function (e) {
     var b = e.target.closest('button'), v;
     if (!b) return;
-    if ((v = b.getAttribute('data-mode'))) draft.once = v === 'once';
+    if ((v = b.getAttribute('data-area'))) {
+      // 월~금이던 할 일을 매일 할 일로 옮기면 요일도 매일로, 반대면 월~금으로 바꾼다. 따로 고른 요일은 그대로 둔다.
+      var usual = draft.daily ? '0123456' : '12345', next = v === 'daily';
+      if (next !== draft.daily && draft.days.slice().sort().join('') === usual) draft.days = next ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5];
+      draft.daily = next;
+    } else if ((v = b.getAttribute('data-mode'))) draft.once = v === 'once';
     else if ((v = b.getAttribute('data-day'))) {
       var i = draft.days.indexOf(+v);
       if (i === -1) draft.days.push(+v); else draft.days.splice(i, 1);
@@ -224,7 +243,7 @@
     else if (draft.once && (!date || date < L.dateKey(new Date()))) error = '오늘이나 그 이후 날짜를 골라 주세요.';
     else if (!draft.once && !draft.days.length) error = '요일을 하나 이상 골라 주세요.';
     if (error) { $('error').textContent = error; $('error').hidden = false; $('sheet').scrollTop = 0; return; }
-    var task = { id: draft.id, title: title, emoji: draft.emoji, days: draft.once ? [] : draft.days, date: draft.once ? date : null };
+    var task = { id: draft.id, title: title, emoji: draft.emoji, daily: draft.daily, days: draft.once ? [] : draft.days, date: draft.once ? date : null };
     if (saving) return;
     saving = true;
     Net.act({ type: 'saveTask', task: task }).then(function () { saving = false; closeForm(); }, function (err) { saving = false; $('error').textContent = err.message; $('error').hidden = false; $('sheet').scrollTop = 0; });

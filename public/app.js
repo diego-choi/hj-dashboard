@@ -131,16 +131,18 @@
     }, function () { asking = false; retryAt = Date.now() + 15000; });
   }
 
-  function countdown(s, p, now, off) {
+  // p: 등교 준비의 진행, daily: 남은 매일 할 일 수
+  function countdown(s, p, now, off, daily) {
     var min = L.minutesLeft(s.depart, now);
     if (!p.total) return [off && off.reason || s.place + ' 준비', '오늘은 쉬는 날!', ''];
     if (min > 0) return [s.place + ' 출발까지', '<b>' + L.duration(min) + '</b> 남았어요', min <= 10 ? 'hurry' : ''];
     if (min > -60) return [s.place + ' 출발', '<b>지금 출발해요!</b>', p.left ? 'hurry' : ''];
+    if (daily) return ['매일 할 일', '<b>' + daily + '개</b> 남았어요', ''];
     return [s.place + ' 준비', '오늘도 수고했어요', ''];
   }
 
   function renderTrip(state, now) {
-    var p = L.progress(state, now), c = countdown(state.settings, p, now, state.off);
+    var p = L.progress(state, now, 'school'), c = countdown(state.settings, p, now, state.off, L.progress(state, now, 'daily').left);
     if (!changed('trip', JSON.stringify([p, c, state.settings]))) return;
     $('countLabel').textContent = c[0];
     $('countText').innerHTML = c[1];
@@ -234,7 +236,7 @@
     // 오프라인에서 마친 오늘도 바로 확인 대기로 보여 준다.
     var wait = state.pending.filter(function (d) { return d !== today; });
     if (p.total && !p.left && !isConfirmed(state, today)) wait.push(today);
-    if (!changed('reward', JSON.stringify([wait, state.balls, !state.partner]))) return;
+    if (!changed('reward', JSON.stringify([today, wait, state.balls, !state.partner]))) return;
     var html = '';
     if (!state.partner) html += '<button type="button" id="useBall" class="go">🎁 첫 파트너 고르기</button>';
     else if (state.balls.length) html += '<button type="button" id="useBall" class="go">' + img(A.ball(state.balls[0].type)) + Play.BALL[state.balls[0].type] + ' 쓰기' + (state.balls.length > 1 ? ' (' + state.balls.length + '개)' : '') + '</button>';
@@ -245,17 +247,27 @@
     $('reward').innerHTML = html; $('reward').hidden = !html;
   }
 
+  var AREA = { school: '🎒 등교 준비', daily: '🏠 매일 할 일' };
   function renderCards(state, now) {
-    var list = L.tasksFor(state, now), ids = state.checks[L.dateKey(now)] || [], n = list.length;
+    // 등교 시각이 30분 지나면 매일 할 일을 위로 올린다.
+    var order = L.minutesLeft(state.settings.depart, now) > -30 ? ['school', 'daily'] : ['daily', 'school'];
+    var groups = order.map(function (a) { return { area: a, list: L.tasksFor(state, now, a) }; }).filter(function (g) { return g.list.length; });
+    var list = groups.reduce(function (all, g) { return all.concat(g.list); }, []), ids = state.checks[L.dateKey(now)] || [], n = list.length;
     if (!changed('cards', JSON.stringify([list, ids, state.off]))) return;
     var box = $('cards');
-    if (!n) { box.innerHTML = '<div class="empty">🎈 ' + (state.off ? '오늘은 ' + esc(UI.josa(state.off.reason || '쉬는 날', '이에요', '예요')) + '!<small>등교 준비를 안 해도 돼요</small>' : '오늘은 할 일이 없어요') + '</div>'; return; }
+    if (!n) { box.innerHTML = '<div class="empty">🎈 ' + (state.off ? '오늘은 ' + esc(UI.josa(state.off.reason || '쉬는 날', '이에요', '예요')) + '!<small>' + (state.off.all ? '할 일을' : '등교 준비를') + ' 안 해도 돼요</small>' : '오늘은 할 일이 없어요') + '</div>'; return; }
     var next = list.filter(function (t) { return ids.indexOf(t.id) === -1; })[0];
-    box.innerHTML = list.map(function (t, i) {
+    function count(g) { return g.list.filter(function (t) { return ids.indexOf(t.id) !== -1; }).length; }
+    // 등교 준비만 있는 날에는 제목을 붙이지 않는다.
+    var titled = groups.some(function (g) { return g.area === 'daily'; });
+    box.innerHTML = groups.map(function (g) {
+      var done = count(g);
+      return (titled ? '<h3 class="grp">' + AREA[g.area] + '<small>' + (done === g.list.length ? '✓ 다 했어요' : done + ' / ' + g.list.length) + '</small></h3>' : '') + g.list.map(function (t, i) {
       var done = ids.indexOf(t.id) !== -1, turn = t === next;
       return '<button type="button" class="card' + (done ? ' done' : turn ? ' now' : '') + '" data-id="' + esc(t.id) + '" aria-pressed="' + done + '">' +
         '<span class="num">' + (i + 1) + '</span><span class="emo" aria-hidden="true">' + esc(t.emoji) + '</span><span class="name">' + esc(t.title) + '</span>' +
         (turn ? '<span class="turn">지금 할 차례</span>' : '') + '<span class="check"></span></button>';
+      }).join('');
     }).join('');
     // 할 일이 많은 날에도 지금 할 차례는 항상 보이게 한다.
     var el = box.querySelector('.now');
@@ -276,7 +288,9 @@
     if (!on) petUntil = 0;
     render();
     if (!on) return;
-    if (!L.progress(current(now), now).left) party();
+    var state = current(now), task = state.tasks.filter(function (t) { return t.id === id; })[0], area = task && L.areaOf(task);
+    if (!L.progress(state, now).left) party(state, now, '');
+    else if (area && !L.progress(state, now, area).left) party(state, now, area);
   });
   $('reward').addEventListener('click', function (e) { if (e.target.closest('#useBall')) Play.start(); });
   $('openDex').addEventListener('click', function () { Play.openDex(false); });
@@ -286,14 +300,16 @@
   });
 
   var partyTimer;
-  function party() {
-    var now = new Date(), min = L.minutesLeft(Net.state().settings.depart, now), colors = ['#ffc940', '#ff7d7d', '#5bb8f0', '#7ccf8a', '#c79bf0'], bits = '';
+  // area: 한 영역만 마쳤으면 그 이름, 모두 마쳤으면 ''
+  function party(state, now, area) {
+    var min = L.progress(state, now, 'school').total ? L.minutesLeft(state.settings.depart, now) : 0, other = area === 'school' ? 'daily' : 'school', colors = ['#ffc940', '#ff7d7d', '#5bb8f0', '#7ccf8a', '#c79bf0'], bits = '';
     for (var i = 0; i < 22; i++) {
       bits += '<i style="left:' + Math.round(Math.random() * 100) + '%;background:' + colors[i % 5] + ';animation-delay:-' + (Math.random() * 3).toFixed(2) + 's"></i>';
     }
     $('confetti').innerHTML = bits;
     $('partyPokes').innerHTML = Net.state().partner ? img(A.big(Net.state().partner), '🎉') : '';
-    $('partyText').textContent = '부모님께 보여 드리고 EXP를 받아요!' + (min > 0 ? ' 출발까지 ' + L.duration(min) + ' 남았어요' : '');
+    $('partyTitle').textContent = (area ? AREA[area].slice(3) : L.progress(state, now, 'daily').total ? '오늘 할 일' : '준비') + ' 끝! 정말 멋져요!';
+    $('partyText').textContent = (area ? AREA[other].slice(3) + ' ' + L.progress(state, now, other).left + '개도 마치면 EXP를 받아요!' : '부모님께 보여 드리고 EXP를 받아요!') + (min > 0 ? ' 출발까지 ' + L.duration(min) + ' 남았어요' : '');
     $('party').hidden = false;
     clearTimeout(partyTimer);
     partyTimer = setTimeout(closeParty, 12000);
